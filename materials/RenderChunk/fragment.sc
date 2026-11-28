@@ -22,6 +22,19 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan). tampilnya dikalikan fresnel, jadi transparan seperti refleksi awan
 #define SPEC_SUN_TEX 1              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = persegi polos
 #define SPEC_SUN_UKURAN 2.0         // setengah lebar SELURUH texture matahari dalam BLOK di permukaan (inti = ~1/4-nya). KONSTAN: tidak berubah saat terbang, sama seperti refleksi awan
+#define SPEC_SUN_WAKTU_OTO 1        // 1 = gerakan/kecepatan/jalur matahari persis seperti SunMoon (dihitung dari waktu game). 0 = cara lama (dari terang langit, posisi diam)
+#define SPEC_SUN_WAKTU_GESER 0.0    // geser jam kalau pantulan tidak sinkron dengan matahari asli (0..1 = satu hari penuh, 0.25 = geser 6 jam)
+#define SPEC_SUN_ORBIT 0.7853982    // harus sama dengan ORBIT_PUTAR di SunMoon/vertex.sc
+#define SPEC_SUN_NAIK_MULAI 0.2     // harus sama dengan SUN_NAIK_MULAI di SunMoon/vertex.sc
+#define SPEC_SUN_NAIK_SELESAI 0.55  // harus sama dengan SUN_NAIK_SELESAI di SunMoon/vertex.sc
+#define SPEC_SUN_PUNCAK 1.0         // harus sama dengan SUN_PUNCAK di SunMoon/vertex.sc
+#define SPEC_SUN_TEMBOK_BALIK 1     // 1 = pantulan matahari di tembok metal memakai arah kebalikan (-x dan +z saat terbit), lantai tetap seperti SunMoon
+//pantulan matahari di lantai dan air saat terbit/terbenam: memanjang mengikuti arah matahari dan sedikit membesar
+#define SPEC_SUN_TURUN_AKTIF 1      // 0 = matikan
+#define SPEC_SUN_TURUN_PANJANG 5.0  // pemanjangan searah matahari saat matahari paling rendah (1 = tidak memanjang)
+#define SPEC_SUN_TURUN_BESAR 1.5    // pembesaran ukuran saat matahari paling rendah (1 = tidak membesar)
+#define SPEC_SUN_TURUN_A 0.08       // ketinggian matahari (y) di bawah ini = efek penuh
+#define SPEC_SUN_TURUN_B 0.8        // ketinggian matahari (y) di atas ini = ukuran normal
 #define SPEC_SUN_GESER 3.0          // seberapa jauh normalmap / riak air menggeser pantulan (dalam blok). 0 = pantulan tidak terdistorsi
 //bloom pantulan matahari (pagi sampai tengah hari, supaya texture matahari tidak terlalu terlihat)
 #define SPEC_SUN_BLOOM_AKTIF 1      // 0 = matikan bloom
@@ -415,6 +428,22 @@ vec3 tangentSumbu(vec3 nn) {
     return t;
 }
 
+//arah matahari persis seperti SunMoon/vertex.sc (orbit 45 derajat + naik ke atas kepala di siang hari)
+vec3 sunMoonDir(float tm) {
+    float ph = 6.2831853 * fract(tm / 1200.0 + SPEC_SUN_WAKTU_GESER);
+    vec3 cd = vec3(cos(ph), sin(ph), 0.0);
+    float oSin = sin(SPEC_SUN_ORBIT);
+    float oCos = cos(SPEC_SUN_ORBIT);
+    cd.xz = vec2(oCos * cd.x + oSin * cd.z, -oSin * cd.x + oCos * cd.z);
+    float eNaik = smoothstep(SPEC_SUN_NAIK_MULAI, SPEC_SUN_NAIK_SELESAI, cd.y);
+    float e2 = mix(cd.y, SPEC_SUN_PUNCAK, eNaik);
+    vec2 hz = cd.xz;
+    float hzLen = length(hz);
+    hz = (hzLen > 0.0001) ? hz / hzLen : vec2(1.0, 0.0);
+    float c2 = sqrt(max(1.0 - e2 * e2, 0.0));
+    return vec3(hz.x * c2, e2, hz.y * c2);
+}
+
 //posisi pantulan matahari di bidang permukaan (satuan BLOK, bukan sudut)
 //pantulan dihitung di bidang permukaan seperti awan, jadi ukurannya konstan walau kamera terbang tinggi
 vec2 sunPlaneAB(vec3 wpS, vec3 Np, vec3 Nm, vec3 S, vec3 ax) {
@@ -426,6 +455,18 @@ vec2 sunPlaneAB(vec3 wpS, vec3 Np, vec3 Nm, vec3 S, vec3 ax) {
     vec3 Xs = S * (dist / NS) - Np * (2.0 * dist);
     vec3 dl = wpS - Xs;
     dl += (Nm - Np) * SPEC_SUN_GESER;
+#if SPEC_SUN_TURUN_AKTIF
+    if (Np.y > 0.5) {
+        float kTurun = 1.0 - smoothstep(SPEC_SUN_TURUN_A, SPEC_SUN_TURUN_B, S.y);
+        vec3 hd = vec3(S.x, 0.0, S.z);
+        hd = hd / max(length(hd), 0.0001);
+        float rad = dot(dl, hd);
+        vec3 perp = dl - hd * rad;
+        float stP = mix(1.0, SPEC_SUN_TURUN_PANJANG, kTurun);
+        float szB = mix(1.0, SPEC_SUN_TURUN_BESAR, kTurun);
+        dl = (perp + hd * (rad / stP)) / szB;
+    }
+#endif
     vec3 axp = ax - Np * dot(ax, Np);
     axp = axp / max(length(axp), 0.0001);
     vec3 vp = cross(Np, axp);
@@ -736,19 +777,28 @@ void main() {
     float sunDark = saturate(max(max(-sunSide * N.x, sunSide * N.z), -N.y)) * duskW;
     float sunDbg = step(0.5, SUN_DEBUG) * (1.0 - step(1.5, SUN_DEBUG));
 #if SPEC_SUN_AKTIF
+#if SPEC_SUN_WAKTU_OTO
+    vec3 specS = sunMoonDir(ViewPositionAndTime.w);
+#else
     float specY = mix(SPEC_SUN_TINGGI, SPEC_SUN_RENDAH, duskW);
     float specH = sqrt(max(1.0 - specY * specY, 0.0));
     vec3 specS = normalize(vec3(0.7071 * sunSide * specH, specY, -0.7071 * sunSide * specH));
+#endif
     if (dot(SPEC_SUN_MANUAL, SPEC_SUN_MANUAL) > 0.01) {
         specS = normalize(SPEC_SUN_MANUAL);
     }
+#if SPEC_SUN_TEMBOK_BALIK
+    vec3 specSW = vec3(-specS.x, specS.y, -specS.z);
+#else
+    vec3 specSW = specS;
+#endif
     vec3 specAx = normalize(vec3(0.7071, 0.0, 0.7071));
 #if SPEC_SUN_TEX
     vec3 specCol = mix(vec3_splat(1.0), vec3(1.0, 0.65, 0.35), duskW) * SPEC_SUN_KUAT;
 #else
     vec3 specCol = mix(vec3(1.0, 0.95, 0.8), vec3(1.0, 0.6, 0.25), duskW) * SPEC_SUN_KUAT;
 #endif
-    float specGate = smoothstep(0.15, 0.6, wk);
+    float specGate = smoothstep(0.05, 0.35, wk);
 #if SPEC_SUN_BLOOM_AKTIF
     float specBloom = SPEC_SUN_BLOOM_KUAT * (1.0 - duskW);
 #else
@@ -871,7 +921,7 @@ void main() {
         }
 
 #if SPEC_SUN_AKTIF
-        _finalColor.rgb += specCol * SPEC_FN(sunPlaneAB(wp, N, Nm, specS, specAx), specBloom) * specFresnel(fr, metalAmt) * specGate;
+        _finalColor.rgb += specCol * SPEC_FN(sunPlaneAB(wp, N, Nm, (max(abs(N.x), abs(N.z)) > 0.5) ? specSW : specS, specAx), specBloom) * specFresnel(fr, metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1084,7 +1134,7 @@ void main() {
         }
 
 #if SPEC_SUN_AKTIF
-        _finalColor.rgb += specCol * SPEC_FN(sunPlaneAB(wp, N, Nm, specS, specAx), specBloom) * specFresnel(fr, metalAmt) * specGate;
+        _finalColor.rgb += specCol * SPEC_FN(sunPlaneAB(wp, N, Nm, (max(abs(N.x), abs(N.z)) > 0.5) ? specSW : specS, specAx), specBloom) * specFresnel(fr, metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
