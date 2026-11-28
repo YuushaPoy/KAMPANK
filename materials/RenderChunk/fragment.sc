@@ -19,7 +19,7 @@ uniform vec4 FogAndDistanceControl;
 #define NORMALMAP_KUAT 0.1
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
-#define SPEC_SUN_KUAT 1.0            // terang/opasitas pantulan matahari (makin kecil makin transparan). tampilnya dikalikan fresnel, jadi transparan seperti refleksi awan
+#define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan). tampilnya dikalikan fresnel, jadi transparan seperti refleksi awan
 #define SPEC_SUN_TEX 1              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = persegi polos
 #define SPEC_SUN_UKURAN 2.0         // setengah lebar SELURUH texture matahari dalam BLOK di permukaan (inti = ~1/4-nya). KONSTAN: tidak berubah saat terbang, sama seperti refleksi awan
 #define SPEC_SUN_GESER 3.0          // seberapa jauh normalmap / riak air menggeser pantulan (dalam blok). 0 = pantulan tidak terdistorsi
