@@ -19,7 +19,7 @@ uniform vec4 FogAndDistanceControl;
 #define NORMALMAP_KUAT 0.1
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
-#define SPEC_SUN_KUAT 0.73           // terang/opasitas pantulan matahari (makin kecil makin transparan)
+#define SPEC_SUN_KUAT 1.0            // terang/opasitas pantulan matahari (makin kecil makin transparan). tampilnya dikalikan fresnel, jadi transparan seperti refleksi awan
 #define SPEC_SUN_TEX 1              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = persegi polos
 #define SPEC_SUN_UKURAN 2.0         // setengah lebar SELURUH texture matahari dalam BLOK di permukaan (inti = ~1/4-nya). KONSTAN: tidak berubah saat terbang, sama seperti refleksi awan
 #define SPEC_SUN_GESER 3.0          // seberapa jauh normalmap / riak air menggeser pantulan (dalam blok). 0 = pantulan tidak terdistorsi
@@ -27,7 +27,7 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_BLOOM_AKTIF 1      // 0 = matikan bloom
 #define SPEC_SUN_BLOOM_KUAT 1.0     // 0..1, seberapa mirip pantulan dengan matahari di langit saat siang (inti putih polos + glow halus). 0 = texture asli
 #define SPEC_SUN_BLOOM_TERANG 0.6   // terang glow di sekeliling inti putih (makin besar makin menyilaukan)
-#define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
+#define SPEC_FR_MIN 0.0             // batas bawah fresnel untuk specular (0 = ikut fresnel asli, transparan saat dilihat dari atas dan makin jelas saat sudut miring; naikkan, mis. 0.2, kalau terlalu samar)
 #define SPEC_AIR_JARAK 12.0         // jarak (blok) di mana riak air mulai dihaluskan; makin jauh riak makin mulus supaya ukuran specular tetap
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
 #define SPEC_SUN_LEMBUT 0.6         // kelembutan tepi (0 = tajam)
