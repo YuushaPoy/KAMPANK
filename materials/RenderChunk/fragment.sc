@@ -21,21 +21,13 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.73           // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 1              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = persegi polos
-#define SPEC_SUN_UKURAN 0.6         // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
-//specular bulan (malam)
-#define SPEC_MOON_AKTIF 1
-#define SPEC_MOON_KUAT 1.0          // terang pantulan bulan
-#define SPEC_MOON_UKURAN 0.6        // setengah lebar seluruh texture bulan (inti = 1/4-nya)
-#define MOON_FASE_OTO 0             // 1 = fase dari ViewPositionAndTime.w (belum tentu ikut waktu game), 0 = pakai MOON_FASE
-#define MOON_FASE 0                 // fase tetap: 0=purnama, 1-3=menyusut, 4=bulan baru, 5-7=membesar (urutan kotak moon_phases.png)
-#define SPEC_MOON_TINGGI 1.0        // ketinggian bulan tengah malam (komponen y)
-#define SPEC_MOON_RENDAH 0.25       // ketinggian bulan saat fajar/senja
-#define SPEC_MOON_MANUAL vec3(0.0, 0.0, 0.0)
-#if MOON_FASE_OTO
-#define MOON_TILE int(mod(floor(ViewPositionAndTime.w / 1200.0), 8.0))
-#else
-#define MOON_TILE MOON_FASE
-#endif
+#define SPEC_SUN_UKURAN 3.0         // setengah lebar SELURUH texture matahari dalam BLOK di permukaan (inti = ~1/4-nya). KONSTAN: tidak berubah saat terbang, sama seperti refleksi awan
+#define SPEC_SUN_GESER 3.0          // seberapa jauh normalmap / riak air menggeser pantulan (dalam blok). 0 = pantulan tidak terdistorsi
+//bloom pantulan matahari (pagi sampai tengah hari, supaya texture matahari tidak terlalu terlihat)
+#define SPEC_SUN_BLOOM_AKTIF 1      // 0 = matikan bloom
+#define SPEC_SUN_BLOOM_KUAT 0.85    // 0..1, seberapa banyak texture matahari diganti bloom saat siang (1 = texture hilang total)
+#define SPEC_SUN_BLOOM_TERANG 1.3   // terang bloom (makin besar makin menyilaukan)
+#define SPEC_SUN_BLOOM_LEBAR 1.0    // lebar bloom relatif ke SPEC_SUN_UKURAN (1.0 = pas satu texture)
 #define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
 #define SPEC_AIR_JARAK 12.0         // jarak (blok) di mana riak air mulai dihaluskan; makin jauh riak makin mulus supaya ukuran specular tetap
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
@@ -424,18 +416,27 @@ vec3 tangentSumbu(vec3 nn) {
     return t;
 }
 
-//normalmap
-float sunSpecMask(vec3 R, vec3 S, vec3 ax) {
-    float d = dot(R, S);
-    if (d <= 0.02) {
-        return 0.0;
+//posisi pantulan matahari di bidang permukaan (satuan BLOK, bukan sudut)
+//pantulan dihitung di bidang permukaan seperti awan, jadi ukurannya konstan walau kamera terbang tinggi
+vec2 sunPlaneAB(vec3 wpS, vec3 Np, vec3 Nm, vec3 S, vec3 ax) {
+    float NS = dot(Np, S);
+    float dist = dot(Np, -wpS);
+    if (NS <= 0.02 || dist <= 0.0) {
+        return vec2(1000.0, 1000.0);
     }
-    vec3 v = normalize(cross(S, ax));
-    float a = dot(R, ax) / d;
-    float b = dot(R, v) / d;
+    vec3 Xs = S * (dist / NS) - Np * (2.0 * dist);
+    vec3 dl = wpS - Xs;
+    dl += (Nm - Np) * SPEC_SUN_GESER;
+    vec3 axp = ax - Np * dot(ax, Np);
+    axp = axp / max(length(axp), 0.0001);
+    vec3 vp = cross(Np, axp);
+    return vec2(dot(dl, axp), dot(dl, vp));
+}
+
+float sunSpecMask(vec2 ab, float bloom) {
     float e = SPEC_SUN_UKURAN * 0.45;
-    float w = e * SPEC_SUN_LEMBUT + 0.001;
-    return (1.0 - smoothstep(e - w, e + w, abs(a))) * (1.0 - smoothstep(e - w, e + w, abs(b)));
+    float w = e * mix(SPEC_SUN_LEMBUT, 1.0, bloom) + 0.001;
+    return (1.0 - smoothstep(e - w, e + w, abs(ab.x))) * (1.0 - smoothstep(e - w, e + w, abs(ab.y)));
 }
 
 float sunGlowProf(int i) {
@@ -444,17 +445,7 @@ float sunGlowProf(int i) {
     return (k == 0) ? q.x : ((k == 1) ? q.y : ((k == 2) ? q.z : q.w));
 }
 
-vec3 sunSpecTex(vec3 R, vec3 S, vec3 ax) {
-    float d = dot(R, S);
-    if (d <= 0.02) {
-        return vec3_splat(0.0);
-    }
-    vec3 v = normalize(cross(S, ax));
-    vec2 ab = vec2(dot(R, ax), dot(R, v)) / d;
-    vec2 uv = ab / SPEC_SUN_UKURAN * 0.5 + 0.5;
-    if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
-        return vec3_splat(0.0);
-    }
+vec3 sunTexColor(vec2 uv) {
     ivec2 ip = ivec2(floor(uv * 32.0));
     vec2 c = abs(vec2(ip) + 0.5 - 16.0);
     float m = max(c.x, c.y);
@@ -471,45 +462,43 @@ vec3 sunSpecTex(vec3 R, vec3 S, vec3 ax) {
     return vec3(g, g, g * 0.25);
 }
 
+//bloom lembut berbentuk kotak membulat, dipakai menutupi texture matahari saat siang
+vec3 sunBloomColor(vec2 q) {
+    vec2 q2 = q * q;
+    float r = sqrt(sqrt(dot(q2, q2)));
+    float fall = 1.0 - smoothstep(0.0, 1.0, r);
+    float core = fall * fall * fall;
+    float amp = (core * 0.9 + fall * fall * 0.45) * SPEC_SUN_BLOOM_TERANG;
+    return vec3(amp, amp * 0.97, amp * 0.8);
+}
+
+vec3 sunSpecTex(vec2 ab, float bloom) {
+    vec2 uv = ab / SPEC_SUN_UKURAN * 0.5 + 0.5;
+    vec2 q = abs(ab) / (SPEC_SUN_UKURAN * SPEC_SUN_BLOOM_LEBAR);
+    bool inTex = (uv.x >= 0.0 && uv.x < 1.0 && uv.y >= 0.0 && uv.y < 1.0);
+    bool inBloom = (bloom > 0.001) && (max(q.x, q.y) < 1.0);
+    if (!inTex && !inBloom) {
+        return vec3_splat(0.0);
+    }
+    vec3 tx = vec3_splat(0.0);
+    if (inTex) {
+        tx = sunTexColor(uv);
+    }
+    vec3 bl = vec3_splat(0.0);
+    if (inBloom) {
+        bl = sunBloomColor(q);
+    }
+    return mix(tx, bl, bloom);
+}
+
 #if SPEC_SUN_TEX
-#define SPEC_FN(R, S, A) sunSpecTex(R, S, A)
+#define SPEC_FN(AB, BL) sunSpecTex(AB, BL)
 #else
-#define SPEC_FN(R, S, A) vec3_splat(sunSpecMask(R, S, A))
+#define SPEC_FN(AB, BL) vec3_splat(sunSpecMask(AB, BL))
 #endif
 
 vec3 specFresnel(vec3 fr, float amt) {
     return max(fr, vec3_splat(SPEC_FR_MIN * amt));
-}
-
-float moonRow(int n) {
-    int g = n / 4;
-    int k = n - g * 4;
-    vec4 q = (g == 0) ? vec4(7069695.0, 7339951.0, 7597999.0, 4975543.0) : (g == 1) ? vec4(7302141.0, 7597495.0, 6960852.0, 7189723.0) : (g == 2) ? vec4(6143.0, 49071.0, 372655.0, 371639.0) : (g == 3) ? vec4(338941.0, 372151.0, 46804.0, 5339.0) : (g == 4) ? vec4(5887.0, 5871.0, 5871.0, 5367.0) : (g == 5) ? vec4(5373.0, 5879.0, 5844.0, 5339.0) : (g == 6) ? vec4(731.0, 83.0, 11.0, 10.0) : (g == 7) ? vec4(11.0, 11.0, 83.0, 731.0) : (g == 8) ? vec4(2396745.0, 2097153.0, 2097153.0, 2097153.0) : (g == 9) ? vec4(2097153.0, 2097153.0, 2097153.0, 2396745.0) : (g == 10) ? vec4(6918144.0, 7110656.0, 6553600.0, 4456448.0) : (g == 11) ? vec4(6553600.0, 6553600.0, 6848512.0, 7180288.0) : (g == 12) ? vec4(13246976.0, 14303744.0, 14561792.0, 11940352.0) : (g == 13) ? vec4(14266880.0, 14299648.0, 13775360.0, 7188992.0) : (g == 14) ? vec4(14135808.0, 14403648.0, 14661832.0, 12051656.0) : vec4(14378248.0, 14661320.0, 7484992.0, 7188992.0);
-    return (k == 0) ? q.x : ((k == 1) ? q.y : ((k == 2) ? q.z : q.w));
-}
-
-vec3 moonPal(int i) {
-    return (i == 0) ? vec3(12.0, 18.0, 31.0) / 255.0 : (i == 1) ? vec3(43.0, 47.0, 56.0) / 255.0 : (i == 2) ? vec3(80.0, 86.0, 102.0) / 255.0 : (i == 3) ? vec3(95.0, 103.0, 122.0) / 255.0 : (i == 4) ? vec3(116.0, 125.0, 147.0) / 255.0 : (i == 5) ? vec3(144.0, 151.0, 165.0) / 255.0 : (i == 6) ? vec3(175.0, 184.0, 204.0) / 255.0 : vec3(217.0, 228.0, 255.0) / 255.0;
-}
-
-vec3 moonSpecTex(vec3 R, vec3 S, vec3 ax) {
-    float d = dot(R, S);
-    if (d <= 0.02) {
-        return vec3_splat(0.0);
-    }
-    vec3 v = normalize(cross(S, ax));
-    vec2 ab = vec2(dot(R, ax), dot(R, v)) / d;
-    vec2 uv = ab / SPEC_MOON_UKURAN * 0.5 + 0.5;
-    if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
-        return vec3_splat(0.0);
-    }
-    ivec2 ip = ivec2(floor(uv * 32.0));
-    if (ip.x < 12 || ip.x > 19 || ip.y < 12 || ip.y > 19) {
-        return vec3_splat(0.0);
-    }
-    int rowv = int(moonRow(MOON_TILE * 8 + (ip.y - 12)));
-    int pidx = (rowv >> (3 * (ip.x - 12))) & 7;
-    return moonPal(pidx);
 }
 
 vec3 normalmapDecode(vec4 tex) {
@@ -784,14 +773,11 @@ void main() {
     vec3 specCol = mix(vec3(1.0, 0.95, 0.8), vec3(1.0, 0.6, 0.25), duskW) * SPEC_SUN_KUAT;
 #endif
     float specGate = smoothstep(0.15, 0.6, wk);
-    float moonY = mix(SPEC_MOON_TINGGI, SPEC_MOON_RENDAH, duskW);
-    float moonH = sqrt(max(1.0 - moonY * moonY, 0.0));
-    vec3 moonS = normalize(vec3(-0.7071 * sunSide * moonH, moonY, 0.7071 * sunSide * moonH));
-    if (dot(SPEC_MOON_MANUAL, SPEC_MOON_MANUAL) > 0.01) {
-        moonS = normalize(SPEC_MOON_MANUAL);
-    }
-    vec3 moonCol = vec3(0.8, 0.9, 1.0) * SPEC_MOON_KUAT;
-    float moonGate = (1.0 - smoothstep(0.05, 0.3, wk)) * float(SPEC_MOON_AKTIF);
+#if SPEC_SUN_BLOOM_AKTIF
+    float specBloom = SPEC_SUN_BLOOM_KUAT * (1.0 - duskW);
+#else
+    float specBloom = 0.0;
+#endif
 #endif
     float soreHujan = (1.0 - smoothstep(0.0, 0.35, hujand)) * smoothstep(0.05, 0.2, max(fclr.r, max(fclr.g, fclr.b)) - min(fclr.r, min(fclr.g, fclr.b)));
     float soreWin = smoothstep(SORE_BATAS_A, SORE_BATAS_B, 4.0 * wk * (1.0 - wk)) * soreHujan;
@@ -909,7 +895,7 @@ void main() {
         }
 
 #if SPEC_SUN_AKTIF
-        _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * specFresnel(fr, metalAmt) * specGate + moonCol * moonSpecTex(Rm, moonS, specAx) * specFresnel(fr, metalAmt) * moonGate;
+        _finalColor.rgb += specCol * SPEC_FN(sunPlaneAB(wp, N, Nm, specS, specAx), specBloom) * specFresnel(fr, metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1122,7 +1108,7 @@ void main() {
         }
 
 #if SPEC_SUN_AKTIF
-        _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * specFresnel(fr, metalAmt) * specGate + moonCol * moonSpecTex(Rm, moonS, specAx) * specFresnel(fr, metalAmt) * moonGate;
+        _finalColor.rgb += specCol * SPEC_FN(sunPlaneAB(wp, N, Nm, specS, specAx), specBloom) * specFresnel(fr, metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1240,7 +1226,7 @@ void main() {
             }
         }
 #if SPEC_SUN_AKTIF
-        _finalColor.rgb += specCol * SPEC_FN(reflect(-V, N), specS, specAx) * specFresnel(fr, 1.0) * specGate + moonCol * moonSpecTex(reflect(-V, N), moonS, specAx) * specFresnel(fr, 1.0) * moonGate;
+        _finalColor.rgb += specCol * SPEC_FN(sunPlaneAB(wp, N, N, specS, specAx), specBloom) * specFresnel(fr, 1.0) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumRef, _finalColor.rgb, refAktif);
     }
@@ -1319,17 +1305,12 @@ void main() {
             float wRz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
             float rippleK = SPEC_AIR_RIPPLE * saturate(SPEC_AIR_JARAK / max(lenWp, 1.0));
             vec3 Nw = normalize(vec3(-wRx, 0.06 / max(rippleK, 0.001), -wRz));
-            vec3 spC = SPEC_FN(reflect(-V, Nw), specS, specAx);
+            vec3 spC = SPEC_FN(sunPlaneAB(wp, N, Nw, specS, specAx), specBloom);
             float spW = max(spC.r, max(spC.g, spC.b));
             float spF = max(fresnel(vec3_splat(0.2), NdotV).x, SPEC_FR_MIN);
             float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65);
             _finalColor.rgb += specCol * spC * spK;
             _finalColor.a = max(_finalColor.a, spW * spK * SPEC_SUN_KUAT * 0.6);
-            vec3 mC = moonSpecTex(reflect(-V, Nw), moonS, specAx);
-            float mW = max(mC.r, max(mC.g, mC.b));
-            float mK = spF * moonGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65);
-            _finalColor.rgb += moonCol * mC * mK;
-            _finalColor.a = max(_finalColor.a, mW * mK * SPEC_MOON_KUAT * 0.6);
         }
 #endif
 
