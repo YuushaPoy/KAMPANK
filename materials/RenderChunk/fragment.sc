@@ -16,12 +16,14 @@ uniform vec4 FogAndDistanceControl;
 #define SHEET_PX 32.0
 #define SHEET_ATLAS vec2(0.0, 0.0)
 //normalmap metalic
-#define NORMALMAP_KUAT 0.2
+#define NORMALMAP_KUAT 0.1
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.73           // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 1              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = persegi polos
-#define SPEC_SUN_UKURAN 0.4         // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
+#define SPEC_SUN_UKURAN 0.6         // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
+#define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
+#define SPEC_AIR_JARAK 12.0         // jarak (blok) di mana riak air mulai dihaluskan; makin jauh riak makin mulus supaya ukuran specular tetap
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
 #define SPEC_SUN_LEMBUT 0.6         // kelembutan tepi (0 = tajam)
 #define SPEC_SUN_TINGGI 0.85        // ketinggian matahari siang (komponen y, 0..1)
@@ -30,8 +32,8 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_AIR_RIPPLE 0.15        // seberapa bergelombang pantulan di air
 #define NORMALMAP_FLIP vec2(1.0, 1.0)
 #define NORMALMAP_SLICE vec2(0.5, 0.0)
-#define NORMALMAP_TBN 1
-#define NORMALMAP_SKY_KUAT 0.2
+#define NORMALMAP_TBN 0
+#define NORMALMAP_SKY_KUAT 0.1
 #define METAL_MIN 0.02
 #define SNELL_SUDUT 0.661
 #define SNELL_LEMBUT 0.03
@@ -113,7 +115,7 @@ SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #define SUN_ARAH 0.0
 #define SUN_LIHAT 4.0
 #define SUN_FOGA 1.0
-#define SUN_DEBUG 0.0
+#define SUN_DEBUG 0.0   // 2=FogColor, 3=FogColor.a, 4=duskW/warm/wk, 5=tes waktu (R=jam, G=nomor hari%8, B=siklus 60 detik)
 #define DUSK_WARM_A 0.08   // fog harus lebih merah dari biru (r - b) minimal ini, baru dianggap fajar/senja
 #define DUSK_WARM_B 0.25   // di atas ini fajar/senja dianggap penuh
 #define DUSK_WK_A 0.10     // batas bawah terang langit (wk) agar dusk aktif
@@ -460,6 +462,10 @@ vec3 sunSpecTex(vec3 R, vec3 S, vec3 ax) {
 #else
 #define SPEC_FN(R, S, A) vec3_splat(sunSpecMask(R, S, A))
 #endif
+
+vec3 specFresnel(vec3 fr, float amt) {
+    return max(fr, vec3_splat(SPEC_FR_MIN * amt));
+}
 
 vec3 normalmapDecode(vec4 tex) {
     if (tex.r <= 0.0 && tex.g <= 0.0 && tex.b <= 0.0) {
@@ -850,7 +856,7 @@ void main() {
         }
 
 #if SPEC_SUN_AKTIF
-        _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * fr * specGate;
+        _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * specFresnel(fr, metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1063,7 +1069,7 @@ void main() {
         }
 
 #if SPEC_SUN_AKTIF
-        _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * fr * specGate;
+        _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * specFresnel(fr, metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1181,7 +1187,7 @@ void main() {
             }
         }
 #if SPEC_SUN_AKTIF
-        _finalColor.rgb += specCol * SPEC_FN(reflect(-V, N), specS, specAx) * fr * specGate;
+        _finalColor.rgb += specCol * SPEC_FN(reflect(-V, N), specS, specAx) * specFresnel(fr, 1.0) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumRef, _finalColor.rgb, refAktif);
     }
@@ -1258,10 +1264,11 @@ void main() {
         if (N.y > 0.5 && !udw) {
             float wRx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
             float wRz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
-            vec3 Nw = normalize(vec3(-wRx, 0.06 / max(SPEC_AIR_RIPPLE, 0.001), -wRz));
+            float rippleK = SPEC_AIR_RIPPLE * saturate(SPEC_AIR_JARAK / max(lenWp, 1.0));
+            vec3 Nw = normalize(vec3(-wRx, 0.06 / max(rippleK, 0.001), -wRz));
             vec3 spC = SPEC_FN(reflect(-V, Nw), specS, specAx);
             float spW = max(spC.r, max(spC.g, spC.b));
-            float spF = fresnel(vec3_splat(0.2), NdotV).x;
+            float spF = max(fresnel(vec3_splat(0.2), NdotV).x, SPEC_FR_MIN);
             float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65);
             _finalColor.rgb += specCol * spC * spK;
             _finalColor.a = max(_finalColor.a, spW * spK * SPEC_SUN_KUAT * 0.6);
@@ -1400,7 +1407,8 @@ void main() {
 
     //debug fog
     if (SUN_DEBUG > 1.5) {
-        _finalColor.rgb = (SUN_DEBUG > 3.5) ? vec3(duskW, duskWarm, duskWk) : ((SUN_DEBUG > 2.5) ? vec3_splat(FogColor.a) : FogColor.rgb);
+        float dbgT = ViewPositionAndTime.w / 1200.0;
+        _finalColor.rgb = (SUN_DEBUG > 4.5) ? vec3(fract(dbgT), mod(floor(dbgT), 8.0) / 7.0, fract(ViewPositionAndTime.w / 60.0)) : ((SUN_DEBUG > 3.5) ? vec3(duskW, duskWarm, duskWk) : ((SUN_DEBUG > 2.5) ? vec3_splat(FogColor.a) : FogColor.rgb));
     }
 
 #if defined(OPAQUE)
