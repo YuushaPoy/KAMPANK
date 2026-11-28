@@ -21,13 +21,12 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.73           // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 1              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = persegi polos
-#define SPEC_SUN_UKURAN 3.0         // setengah lebar SELURUH texture matahari dalam BLOK di permukaan (inti = ~1/4-nya). KONSTAN: tidak berubah saat terbang, sama seperti refleksi awan
+#define SPEC_SUN_UKURAN 2.0         // setengah lebar SELURUH texture matahari dalam BLOK di permukaan (inti = ~1/4-nya). KONSTAN: tidak berubah saat terbang, sama seperti refleksi awan
 #define SPEC_SUN_GESER 3.0          // seberapa jauh normalmap / riak air menggeser pantulan (dalam blok). 0 = pantulan tidak terdistorsi
 //bloom pantulan matahari (pagi sampai tengah hari, supaya texture matahari tidak terlalu terlihat)
 #define SPEC_SUN_BLOOM_AKTIF 1      // 0 = matikan bloom
-#define SPEC_SUN_BLOOM_KUAT 0.85    // 0..1, seberapa banyak texture matahari diganti bloom saat siang (1 = texture hilang total)
-#define SPEC_SUN_BLOOM_TERANG 1.3   // terang bloom (makin besar makin menyilaukan)
-#define SPEC_SUN_BLOOM_LEBAR 1.0    // lebar bloom relatif ke SPEC_SUN_UKURAN (1.0 = pas satu texture)
+#define SPEC_SUN_BLOOM_KUAT 1.0     // 0..1, seberapa mirip pantulan dengan matahari di langit saat siang (inti putih polos + glow halus). 0 = texture asli
+#define SPEC_SUN_BLOOM_TERANG 0.6   // terang glow di sekeliling inti putih (makin besar makin menyilaukan)
 #define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
 #define SPEC_AIR_JARAK 12.0         // jarak (blok) di mana riak air mulai dihaluskan; makin jauh riak makin mulus supaya ukuran specular tetap
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
@@ -445,50 +444,27 @@ float sunGlowProf(int i) {
     return (k == 0) ? q.x : ((k == 1) ? q.y : ((k == 2) ? q.z : q.w));
 }
 
-vec3 sunTexColor(vec2 uv) {
+//texture matahari. siang (bloom) = inti kotak putih polos + glow halus yang pudar sampai 0 (seperti matahari di langit)
+vec3 sunSpecTex(vec2 ab, float bloom) {
+    vec2 uv = ab / SPEC_SUN_UKURAN * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
+        return vec3_splat(0.0);
+    }
     ivec2 ip = ivec2(floor(uv * 32.0));
     vec2 c = abs(vec2(ip) + 0.5 - 16.0);
     float m = max(c.x, c.y);
-    if (m < 1.6) {
-        return vec3(1.0, 1.0, 0.851);
-    }
-    if (m < 2.6) {
-        return vec3(1.0, 1.0, 0.667);
-    }
     if (m < 3.6) {
-        return vec3(1.0, 0.835, 0.290);
+        vec3 tc = (m < 1.6) ? vec3(1.0, 1.0, 0.851) : ((m < 2.6) ? vec3(1.0, 1.0, 0.667) : vec3(1.0, 0.835, 0.290));
+        return mix(tc, vec3_splat(1.0), bloom);
     }
     float g = sunGlowProf(min(ip.x, 31 - ip.x)) * sunGlowProf(min(ip.y, 31 - ip.y)) * SPEC_SUN_GLOW;
-    return vec3(g, g, g * 0.25);
-}
-
-//bloom lembut berbentuk kotak membulat, dipakai menutupi texture matahari saat siang
-vec3 sunBloomColor(vec2 q) {
-    vec2 q2 = q * q;
-    float r = sqrt(sqrt(dot(q2, q2)));
-    float fall = 1.0 - smoothstep(0.0, 1.0, r);
-    float core = fall * fall * fall;
-    float amp = (core * 0.9 + fall * fall * 0.45) * SPEC_SUN_BLOOM_TERANG;
-    return vec3(amp, amp * 0.97, amp * 0.8);
-}
-
-vec3 sunSpecTex(vec2 ab, float bloom) {
-    vec2 uv = ab / SPEC_SUN_UKURAN * 0.5 + 0.5;
-    vec2 q = abs(ab) / (SPEC_SUN_UKURAN * SPEC_SUN_BLOOM_LEBAR);
-    bool inTex = (uv.x >= 0.0 && uv.x < 1.0 && uv.y >= 0.0 && uv.y < 1.0);
-    bool inBloom = (bloom > 0.001) && (max(q.x, q.y) < 1.0);
-    if (!inTex && !inBloom) {
-        return vec3_splat(0.0);
-    }
-    vec3 tx = vec3_splat(0.0);
-    if (inTex) {
-        tx = sunTexColor(uv);
-    }
-    vec3 bl = vec3_splat(0.0);
-    if (inBloom) {
-        bl = sunBloomColor(q);
-    }
-    return mix(tx, bl, bloom);
+    g *= 1.0 - smoothstep(8.0, 16.0, m);
+    vec3 gTex = vec3(g, g, g * 0.25);
+    float r = length((uv - 0.5) * 2.0);
+    float f = 1.0 - smoothstep(0.1, 1.0, r);
+    float gs = f * f * f * SPEC_SUN_BLOOM_TERANG;
+    vec3 gBloom = vec3(gs, gs, gs * 0.85);
+    return mix(gTex, gBloom, bloom);
 }
 
 #if SPEC_SUN_TEX
