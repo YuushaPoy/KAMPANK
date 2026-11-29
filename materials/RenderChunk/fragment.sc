@@ -797,7 +797,7 @@ void main() {
 #if SPEC_SUN_WAKTU_OTO
     vec3 specS = sunMoonDir(ViewPositionAndTime.w);
     //pengaman: kalau waktu tidak sinkron tapi langit terang, matahari tidak boleh di bawah cakrawala (pantulan jangan hilang)
-    float specYMin = SPEC_SUN_AMAN * 0.7 * wk * wk;
+    float specYMin = float(SPEC_SUN_AMAN) * 0.7 * wk * wk;
     if (specS.y < specYMin) {
         vec2 hzS = specS.xz;
         float hzL = length(hzS);
