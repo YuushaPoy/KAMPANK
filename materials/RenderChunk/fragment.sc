@@ -19,12 +19,12 @@ uniform vec4 FogAndDistanceControl;
 #define NORMALMAP_KUAT 0.25
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
-#define SPEC_SUN_KUAT 0.73           // terang/opasitas pantulan matahari (makin kecil makin transparan)
+#define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
 #define SPEC_SUN_BELAH_KETUPAT 1    // 1 = belah ketupat (persegi diputar 45 derajat, seperti matahari di langit), 0 = persegi lurus
 #define SPEC_SUN_UKURAN 0.3         // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
 #define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
-#define SPEC_AIR_JARAK 12.0         // jarak (blok) di mana riak air mulai dihaluskan; makin jauh riak makin mulus supaya ukuran specular tetap
+#define SPEC_AIR_ALFA 2.0           // seberapa cepat specular di air membuat air jadi tidak transparan di area kilatnya (supaya kilat tidak melebar saat air makin buram dari jauh)
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
 #define SPEC_SUN_LEMBUT 0.3         // kelembutan tepi (0 = tajam)
 #define SPEC_SUN_TINGGI 0.85        // ketinggian matahari siang (komponen y, 0..1)
@@ -1269,14 +1269,16 @@ void main() {
         if (N.y > 0.5 && !udw) {
             float wRx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
             float wRz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
-            float rippleK = SPEC_AIR_RIPPLE * saturate(SPEC_AIR_JARAK / max(lenWp, 1.0));
-            vec3 Nw = normalize(vec3(-wRx, 0.06 / max(rippleK, 0.001), -wRz));
+            vec3 Nw = normalize(vec3(-wRx, 0.06 / max(SPEC_AIR_RIPPLE, 0.001), -wRz));
             vec3 spC = SPEC_FN(reflect(-V, Nw), specS, specAx);
-            float spW = max(spC.r, max(spC.g, spC.b));
             float spF = max(fresnel(vec3_splat(0.2), NdotV).x, SPEC_FR_MIN);
             float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65);
-            _finalColor.rgb += specCol * spC * spK;
-            _finalColor.a = max(_finalColor.a, spW * spK * SPEC_SUN_KUAT * 0.6);
+            //kontribusi specular dibuat tetap setelah blending, tidak ikut membesar saat air makin buram (jarak/ketinggian)
+            vec3 sVec = specCol * spC * spK;
+            float sMax = max(sVec.r, max(sVec.g, sVec.b));
+            float aNew = max(_finalColor.a, saturate(sMax * SPEC_AIR_ALFA));
+            _finalColor.rgb += sVec / max(aNew, 0.001);
+            _finalColor.a = aNew;
         }
 #endif
 
