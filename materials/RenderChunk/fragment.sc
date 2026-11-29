@@ -22,8 +22,9 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan). tampilnya dikalikan fresnel, jadi transparan seperti refleksi awan
 #define SPEC_SUN_TEX 1              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = persegi polos
 #define SPEC_SUN_UKURAN 2.0         // setengah lebar SELURUH texture matahari dalam BLOK di permukaan (inti = ~1/4-nya). KONSTAN: tidak berubah saat terbang, sama seperti refleksi awan
-#define SPEC_SUN_WAKTU_OTO 0        // 0 = (disarankan) tinggi matahari diperkirakan dari terang langit, jalurnya mengikuti SunMoon, tidak bergantung waktu. 1 = hitung dari ViewPositionAndTime.w (sering tidak sinkron, apalagi setelah /time set)
+#define SPEC_SUN_WAKTU_OTO 1        // 1 = posisi matahari dari waktu (ViewPositionAndTime.w) dengan rumus SunMoon, sama persis dengan matahari palsu di Sky. 0 = cara lama: tinggi dari terang langit, sisi dari arah kamera
 #define SPEC_SUN_WAKTU_GESER 0.0    // geser jam kalau pantulan tidak sinkron dengan matahari asli (0..1 = satu hari penuh, 0.25 = geser 6 jam)
+#define SPEC_SUN_AMAN 0            // 1 = kalau langit terang tapi matahari menurut waktu di bawah cakrawala, pantulan tetap dipaksa muncul (tidak lagi sama persis dengan matahari di Sky). 0 = persis mengikuti matahari di Sky
 #define SPEC_SUN_ORBIT 0.7853982    // harus sama dengan ORBIT_PUTAR di SunMoon/vertex.sc
 #define SPEC_SUN_NAIK_MULAI 0.2     // harus sama dengan SUN_NAIK_MULAI di SunMoon/vertex.sc
 #define SPEC_SUN_NAIK_SELESAI 0.55  // harus sama dengan SUN_NAIK_SELESAI di SunMoon/vertex.sc
@@ -796,7 +797,7 @@ void main() {
 #if SPEC_SUN_WAKTU_OTO
     vec3 specS = sunMoonDir(ViewPositionAndTime.w);
     //pengaman: kalau waktu tidak sinkron tapi langit terang, matahari tidak boleh di bawah cakrawala (pantulan jangan hilang)
-    float specYMin = 0.7 * wk * wk;
+    float specYMin = SPEC_SUN_AMAN * 0.7 * wk * wk;
     if (specS.y < specYMin) {
         vec2 hzS = specS.xz;
         float hzL = length(hzS);
