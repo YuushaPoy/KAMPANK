@@ -22,11 +22,11 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_KUAT 0.73           // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
 #define SPEC_SUN_BELAH_KETUPAT 1    // 1 = belah ketupat (persegi diputar 45 derajat, seperti matahari di langit), 0 = persegi lurus
-#define SPEC_SUN_UKURAN 0.6         // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
+#define SPEC_SUN_UKURAN 0.3         // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
 #define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
 #define SPEC_AIR_JARAK 12.0         // jarak (blok) di mana riak air mulai dihaluskan; makin jauh riak makin mulus supaya ukuran specular tetap
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
-#define SPEC_SUN_LEMBUT 0.6         // kelembutan tepi (0 = tajam)
+#define SPEC_SUN_LEMBUT 0.3         // kelembutan tepi (0 = tajam)
 #define SPEC_SUN_TINGGI 0.85        // ketinggian matahari siang (komponen y, 0..1)
 #define SPEC_SUN_RENDAH 0.12        // ketinggian matahari saat fajar/senja
 #define SPEC_SUN_MANUAL vec3(0.0, 0.0, 0.0)  // isi arah matahari sendiri (mis. vec3(0.5,0.7,-0.5)); (0,0,0) = otomatis
