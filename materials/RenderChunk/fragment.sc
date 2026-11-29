@@ -22,7 +22,7 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan). tampilnya dikalikan fresnel, jadi transparan seperti refleksi awan
 #define SPEC_SUN_TEX 1              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = persegi polos
 #define SPEC_SUN_UKURAN 2.0         // setengah lebar SELURUH texture matahari dalam BLOK di permukaan (inti = ~1/4-nya). KONSTAN: tidak berubah saat terbang, sama seperti refleksi awan
-#define SPEC_SUN_WAKTU_OTO 1        // 1 = gerakan/kecepatan/jalur matahari persis seperti SunMoon (dihitung dari waktu game). 0 = cara lama (dari terang langit, posisi diam)
+#define SPEC_SUN_WAKTU_OTO 0        // 0 = (disarankan) tinggi matahari diperkirakan dari terang langit, jalurnya mengikuti SunMoon, tidak bergantung waktu. 1 = hitung dari ViewPositionAndTime.w (sering tidak sinkron, apalagi setelah /time set)
 #define SPEC_SUN_WAKTU_GESER 0.0    // geser jam kalau pantulan tidak sinkron dengan matahari asli (0..1 = satu hari penuh, 0.25 = geser 6 jam)
 #define SPEC_SUN_ORBIT 0.7853982    // harus sama dengan ORBIT_PUTAR di SunMoon/vertex.sc
 #define SPEC_SUN_NAIK_MULAI 0.2     // harus sama dengan SUN_NAIK_MULAI di SunMoon/vertex.sc
@@ -35,6 +35,10 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_TURUN_BESAR 1.5    // pembesaran ukuran saat matahari paling rendah (1 = tidak membesar)
 #define SPEC_SUN_TURUN_A 0.08       // ketinggian matahari (y) di bawah ini = efek penuh
 #define SPEC_SUN_TURUN_B 0.8        // ketinggian matahari (y) di atas ini = ukuran normal
+#define SPEC_SUN_SISI_WAKTU 0       // 1 = sisi fajar (+x,-z) / senja (-x,+z) ditentukan dari waktu seperti SunMoon: fajar naik dari +x,-z ke tengah, siang diam di tengah, senja turun ke -x,+z. Tinggi matahari tetap dari terang langit. 0 = tentukan dari arah kamera
+#define SPEC_SUN_SISI_GAIN 4.0      // seberapa tegas pindah sisi di sekitar tengah hari (pantulan di tengah, jadi nyaris tidak terlihat)
+#define SPEC_SUN_LIHAT_LANGSUNG 1   // 1 = sisi terbit/terbenam pantulan ditentukan langsung dari arah kamera, TIDAK bergantung deteksi fajar/senja (twiGate) yang bisa gagal saat sore. 0 = cara lama
+#define SPEC_SUN_LIHAT_GAIN 3.0     // makin besar, pantulan makin cepat pindah penuh ke satu sisi saat kamera menghadap ke sana
 #define SPEC_SUN_GESER 3.0          // seberapa jauh normalmap / riak air menggeser pantulan (dalam blok). 0 = pantulan tidak terdistorsi
 //bloom pantulan matahari (pagi sampai tengah hari, supaya texture matahari tidak terlalu terlihat)
 #define SPEC_SUN_BLOOM_AKTIF 1      // 0 = matikan bloom
@@ -789,9 +793,23 @@ void main() {
         specS = vec3(hzS.x * cMin, specYMin, hzS.y * cMin);
     }
 #else
-    float specY = mix(SPEC_SUN_TINGGI, SPEC_SUN_RENDAH, duskW);
+    //tinggi matahari diperkirakan dari terang langit (wk), lalu dibentuk seperti jalur SunMoon: naik cepat sampai tepat di atas kepala saat siang
+    float sinE = mix(-0.05, 0.4, wk);
+    float specY = mix(sinE, SPEC_SUN_PUNCAK, smoothstep(SPEC_SUN_NAIK_MULAI, SPEC_SUN_NAIK_SELESAI, sinE));
+    specY = mix(specY, SPEC_SUN_PUNCAK, smoothstep(0.85, 1.0, wk));
+    specY = max(specY, SPEC_SUN_RENDAH);
     float specH = sqrt(max(1.0 - specY * specY, 0.0));
-    vec3 specS = normalize(vec3(0.7071 * sunSide * specH, specY, -0.7071 * sunSide * specH));
+#if SPEC_SUN_SISI_WAKTU
+    float sideBase = clamp(cos(6.2831853 * fract(ViewPositionAndTime.w / 1200.0 + SPEC_SUN_WAKTU_GESER)) * SPEC_SUN_SISI_GAIN, -1.0, 1.0);
+#else
+#if SPEC_SUN_LIHAT_LANGSUNG
+    float sideBase = clamp((sideR - sideS) * SPEC_SUN_LIHAT_GAIN, -1.0, 1.0);
+#else
+    float sideBase = sunSide;
+#endif
+#endif
+    float sideE = sideBase * (1.0 - smoothstep(0.8, 1.0, wk));
+    vec3 specS = normalize(vec3(0.7071 * sideE * specH, specY, -0.7071 * sideE * specH));
 #endif
     if (dot(SPEC_SUN_MANUAL, SPEC_SUN_MANUAL) > 0.01) {
         specS = normalize(SPEC_SUN_MANUAL);
