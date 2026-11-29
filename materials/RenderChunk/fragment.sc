@@ -31,8 +31,10 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_TEMBOK_BALIK 1     // 1 = pantulan matahari di tembok metal memakai arah kebalikan (-x dan +z saat terbit), lantai tetap seperti SunMoon
 //pantulan matahari di lantai dan air saat terbit/terbenam: memanjang mengikuti arah matahari dan sedikit membesar
 #define SPEC_SUN_TURUN_AKTIF 1      // 0 = matikan
-#define SPEC_SUN_TURUN_PANJANG 5.0  // pemanjangan searah matahari saat matahari paling rendah (1 = tidak memanjang)
-#define SPEC_SUN_TURUN_BESAR 1.5    // pembesaran ukuran saat matahari paling rendah (1 = tidak membesar)
+#define SPEC_SUN_TURUN_SUDUT 0.22   // ukuran pantulan di layar saat matahari rendah (setengah lebar seluruh texture, satuan sudut/radian). 0.22 kira-kira sebesar matahari di langit
+#define SPEC_SUN_TURUN_PANJANG 3.0  // pemanjangan ke bawah (arah vertikal di layar) saat matahari rendah (1 = tidak memanjang)
+#define SPEC_SUN_TURUN_RIAK 0.3     // seberapa kuat riak air/normalmap memecah pantulan saat matahari rendah (0 = mulus, 1 = penuh)
+#define SPEC_SUN_TURUN_BESAR 1.0    // pengali ukuran tambahan saat matahari rendah
 #define SPEC_SUN_TURUN_A 0.08       // ketinggian matahari (y) di bawah ini = efek penuh
 #define SPEC_SUN_TURUN_B 0.8        // ketinggian matahari (y) di atas ini = ukuran normal
 #define SPEC_SUN_SISI_WAKTU 0       // 1 = sisi fajar (+x,-z) / senja (-x,+z) ditentukan dari waktu seperti SunMoon: fajar naik dari +x,-z ke tengah, siang diam di tengah, senja turun ke -x,+z. Tinggi matahari tetap dari terang langit. 0 = tentukan dari arah kamera
@@ -459,22 +461,32 @@ vec2 sunPlaneAB(vec3 wpS, vec3 Np, vec3 Nm, vec3 S, vec3 ax) {
     vec3 Xs = S * (dist / NS) - Np * (2.0 * dist);
     vec3 dl = wpS - Xs;
     dl += (Nm - Np) * SPEC_SUN_GESER;
-#if SPEC_SUN_TURUN_AKTIF
-    if (Np.y > 0.5) {
-        float kTurun = 1.0 - smoothstep(SPEC_SUN_TURUN_A, SPEC_SUN_TURUN_B, S.y);
-        vec3 hd = vec3(S.x, 0.0, S.z);
-        hd = hd / max(length(hd), 0.0001);
-        float rad = dot(dl, hd);
-        vec3 perp = dl - hd * rad;
-        float stP = mix(1.0, SPEC_SUN_TURUN_PANJANG, kTurun);
-        float szB = mix(1.0, SPEC_SUN_TURUN_BESAR, kTurun);
-        dl = (perp + hd * (rad / stP)) / szB;
-    }
-#endif
     vec3 axp = ax - Np * dot(ax, Np);
     axp = axp / max(length(axp), 0.0001);
     vec3 vp = cross(Np, axp);
-    return vec2(dot(dl, axp), dot(dl, vp));
+    vec2 ab = vec2(dot(dl, axp), dot(dl, vp));
+#if SPEC_SUN_TURUN_AKTIF
+    //lantai/air saat matahari rendah: pantulan dihitung berdasarkan sudut (ukuran di layar = ukuran matahari), bentuk belah ketupat, memanjang ke bawah
+    if (Np.y > 0.5) {
+        float kTurun = 1.0 - smoothstep(SPEC_SUN_TURUN_A, SPEC_SUN_TURUN_B, S.y);
+        if (kTurun > 0.001) {
+            vec3 Rr = reflect(normalize(wpS), normalize(Np + (Nm - Np) * SPEC_SUN_TURUN_RIAK));
+            float dd = dot(Rr, S);
+            vec2 abA = vec2(1000.0, 1000.0);
+            if (dd > 0.02) {
+                vec3 axA = ax - S * dot(ax, S);
+                axA = axA / max(length(axA), 0.0001);
+                vec3 vA = cross(S, axA);
+                vec2 q = vec2(dot(Rr, axA), dot(Rr, vA)) / dd;
+                vec2 qr = vec2((q.x + q.y) * 0.70710678, (q.y - q.x) * 0.70710678);
+                qr.y = qr.y / SPEC_SUN_TURUN_PANJANG;
+                abA = qr * (SPEC_SUN_UKURAN / (SPEC_SUN_TURUN_SUDUT * SPEC_SUN_TURUN_BESAR));
+            }
+            ab = mix(ab, abA, kTurun);
+        }
+    }
+#endif
+    return ab;
 }
 
 float sunSpecMask(vec2 ab, float bloom) {
@@ -808,7 +820,7 @@ void main() {
     float sideBase = sunSide;
 #endif
 #endif
-    float sideE = sideBase * (1.0 - smoothstep(0.8, 1.0, wk));
+    float sideE = sideBase * (1.0 - smoothstep(0.8, 1.0, wk)) * saturate(duskK * fogA * twiGate * SUN_GAIN);
     vec3 specS = normalize(vec3(0.7071 * sideE * specH, specY, -0.7071 * sideE * specH));
 #endif
     if (dot(SPEC_SUN_MANUAL, SPEC_SUN_MANUAL) > 0.01) {
