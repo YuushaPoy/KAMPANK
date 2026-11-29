@@ -25,41 +25,6 @@ float bayer8(vec2 a) {
 #define UDW_TERANG 2.0
 #define UDW_RG_MAX 0.5   // fog underwater: merah/hijau di bawah ini (air ~0.15-0.33, langit malam/siang di luar air ~0.76-0.81)
 
-//MATAHARI + BULAN PALSU (digambar di sini supaya di belakang awan)
-//jalur harian persis rumus SunMoon/vertex.sc (orbit 45 derajat, naik ke atas kepala). Fungsi yang sama dipakai RenderChunk (sunMoonDir) supaya pantulan sinkron
-#define FAKE_SUN_AKTIF 1
-#define FAKE_SUN_TETAP 0         // 1 = matahari diam di FAKE_SUN_ARAH (untuk tes posisi), 0 = ikut jalur harian
-#define FAKE_SUN_ARAH vec3(0.7071, 0.35, -0.7071)
-#define FAKE_WAKTU_GESER 0.0     // HARUS sama dengan SPEC_SUN_WAKTU_GESER di RenderChunk. 0..1 = satu hari penuh
-#define FAKE_ORBIT 0.7853982     // sama dengan ORBIT_PUTAR di SunMoon
-#define FAKE_NAIK_MULAI 0.2      // sama dengan SUN_NAIK_MULAI
-#define FAKE_NAIK_SELESAI 0.55   // sama dengan SUN_NAIK_SELESAI
-#define FAKE_PUNCAK 1.0          // sama dengan SUN_PUNCAK
-#define FAKE_GATE_FOG 0          // 1 = sembunyikan saat hujan/malam menurut warna fog. 0 = murni mengikuti posisi
-#define FAKE_SUN_WARNA vec3(1.0, 0.95, 0.7)
-#define FAKE_SUN_INTI 0.14       // setengah diagonal belah ketupat (satuan tan sudut)
-#define FAKE_SUN_GLOW 0.5
-#define FAKE_SUN_GLOW_LEBAR 14.0
-#define FAKE_BULAN_AKTIF 1
-#define FAKE_BULAN_WARNA vec3(0.80, 0.88, 1.0)
-#define FAKE_BULAN_INTI 0.09     // setengah sisi kotak bulan (satuan tan sudut)
-#define FAKE_BULAN_GLOW 0.15
-
-vec3 sunMoonDir(float tm) {
-    float ph = 6.2831853 * fract(tm / 1200.0 + FAKE_WAKTU_GESER);
-    vec3 cd = vec3(cos(ph), sin(ph), 0.0);
-    float oSin = sin(FAKE_ORBIT);
-    float oCos = cos(FAKE_ORBIT);
-    cd.xz = vec2(oCos * cd.x + oSin * cd.z, -oSin * cd.x + oCos * cd.z);
-    float eNaik = smoothstep(FAKE_NAIK_MULAI, FAKE_NAIK_SELESAI, cd.y);
-    float e2 = mix(cd.y, FAKE_PUNCAK, eNaik);
-    vec2 hz = cd.xz;
-    float hzLen = length(hz);
-    hz = (hzLen > 0.0001) ? hz / hzLen : vec2(1.0, 0.0);
-    float c2 = sqrt(max(1.0 - e2 * e2, 0.0));
-    return vec3(hz.x * c2, e2, hz.y * c2);
-}
-
 #define AWAN_BAYER 1
 #define AWAN_DITHER 0.02
 
@@ -101,47 +66,6 @@ void main() {
     //AWAN
     vec3 d = normalize(v_worldPos);
 
-#if FAKE_SUN_AKTIF
-    {
-#if FAKE_GATE_FOG
-        float sunVis = (1.0 - rS) * (1.0 - nS);
-#else
-        float sunVis = 1.0;
-#endif
-#if FAKE_SUN_TETAP
-        vec3 S = normalize(FAKE_SUN_ARAH);
-#else
-        vec3 S = sunMoonDir(waktu);
-#endif
-        float dd = dot(d, S);
-        if (dd > 0.05) {
-            vec3 ax = cross(S, vec3(0.0, 1.0, 0.0));
-            float axL = length(ax);
-            ax = (axL > 0.0001) ? ax / axL : vec3(1.0, 0.0, 0.0);
-            vec3 vv = cross(S, ax);
-            vec2 q = vec2(dot(d, ax), dot(d, vv)) / dd;
-            float diam = abs(q.x) + abs(q.y);
-            float core = 1.0 - smoothstep(FAKE_SUN_INTI - 0.01, FAKE_SUN_INTI, diam);
-            float glow = exp(-dot(q, q) * FAKE_SUN_GLOW_LEBAR) * FAKE_SUN_GLOW;
-            diffuse.rgb += FAKE_SUN_WARNA * (core + glow) * sunVis;
-        }
-#if FAKE_BULAN_AKTIF
-        vec3 M = sunMoonDir(waktu + 600.0);
-        float md = dot(d, M);
-        if (md > 0.05) {
-            vec3 max_ = cross(M, vec3(0.0, 1.0, 0.0));
-            float maxL = length(max_);
-            max_ = (maxL > 0.0001) ? max_ / maxL : vec3(1.0, 0.0, 0.0);
-            vec3 mvv = cross(M, max_);
-            vec2 mq = vec2(dot(d, max_), dot(d, mvv)) / md;
-            float msq = max(abs(mq.x), abs(mq.y));
-            float mcore = 1.0 - smoothstep(FAKE_BULAN_INTI - 0.01, FAKE_BULAN_INTI, msq);
-            float mglow = exp(-dot(mq, mq) * 30.0) * FAKE_BULAN_GLOW;
-            diffuse.rgb += FAKE_BULAN_WARNA * (mcore + mglow) * sunVis;
-        }
-#endif
-    }
-#endif
     vec2 base = d.xz / max(d.y, 0.02);
 #if AWAN_BAYER
     float dh = bayer8(gl_FragCoord.xy);
