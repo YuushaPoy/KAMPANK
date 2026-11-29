@@ -5,9 +5,16 @@ $output v_texcoord0, v_dir
 
 uniform mat4 CubemapRotation;
 
+//1 = arah piksel dihitung dari posisi dunia relatif kamera (seperti material Sky, tahan terhadap kamera yang tidak tepat di tengah cube, bentuk matahari tidak melar). 0 = cara lama dari posisi vertex cube
+#define FAKE_ARAH_DUNIA 1
+
 void main() {
     v_texcoord0 = a_texcoord0;
-    //arah piksel di langit (dipakai untuk menggambar matahari/bulan palsu)
+    vec3 rp = mul(CubemapRotation, vec4(a_position, 1.0)).xyz;
+#if FAKE_ARAH_DUNIA
+    v_dir = mul(u_model[0], vec4(rp, 1.0)).xyz;
+#else
     v_dir = mul(CubemapRotation, vec4(a_position, 0.0)).xyz;
-    gl_Position = mul(u_modelViewProj, mul(CubemapRotation, vec4(a_position, 1.0)));
+#endif
+    gl_Position = mul(u_modelViewProj, vec4(rp, 1.0));
 }
