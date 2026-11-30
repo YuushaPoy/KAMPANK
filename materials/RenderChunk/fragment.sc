@@ -19,14 +19,15 @@ uniform vec4 FogAndDistanceControl;
 #define NORMALMAP_KUAT 0.25
 //relief normalmap: shading terang-gelap supaya permukaan terlihat timbul/cekung (tidak mengubah arah refleksi)
 #define NORMALMAP_RELIEF_KUAT 5.0   // seberapa miring normal untuk shading (naikkan = tonjolan makin tajam)
-#define NORMALMAP_RELIEF_SHADE 1.5  // kontras terang-gelap (0.0 = mati)
+#define NORMALMAP_RELIEF_SHADE 0.0  // kontras terang-gelap dari cahaya palsu (0.0 = mati). relief sekarang dari pantulan langit/awan, lihat NORMALMAP_REFL_KUAT
+#define NORMALMAP_REFL_KUAT 2.5     // seberapa miring normal untuk pantulan langit dan awan (timbul/cekung terlihat dari pantulannya). 0 = rata
 #define NORMALMAP_RELIEF_ARAH vec3(0.4, 0.8, 0.45)  // arah cahaya palsu; ubah kalau timbul/cekungnya terbalik
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
 #define SPEC_SUN_BELAH_KETUPAT 1    // 1 = belah ketupat (persegi diputar 45 derajat, seperti matahari di langit), 0 = persegi lurus
-#define SPEC_SUN_UKURAN 0.1        // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
+#define SPEC_SUN_UKURAN 0.07        // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
 #define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
 #define SPEC_AIR_ALFA 2.0           // seberapa cepat specular di air membuat air jadi tidak transparan di area kilatnya (supaya kilat tidak melebar saat air makin buram dari jauh)
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
@@ -846,19 +847,24 @@ void main() {
         if (sheetOn) {
             Nm = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, NORMALMAP_KUAT));
         }
+        vec3 NmR = N;
+        if (sheetOn) {
+            NmR = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, NORMALMAP_REFL_KUAT));
+        }
         float NdotVm = clamp(dot(Nm, V), 0.001, 1.0);
         vec3 fr = fresnel(vec3_splat(0.3), NdotVm) * metalAmt;
         vec3 Rn = reflect(-V, N);
         vec3 Rm = reflect(-V, Nm);
+        vec3 RmR = reflect(-V, NmR);
 
         //lantai
         if (N.y > 0.5) {
-            _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), saturate(lenKs / 70.0 + (Rn.y - Rm.y) * NORMALMAP_SKY_KUAT)), fr), siangd * (1.0 - hujand));
-            _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3(1.0, 0.8, 0.1), saturate(lenKs / 70.0 + (Rn.y - Rm.y) * NORMALMAP_SKY_KUAT)), fr), sored * (1.0 - hujand));
+            _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), saturate(lenKs / 70.0 + (Rn.y - RmR.y) * NORMALMAP_SKY_KUAT)), fr), siangd * (1.0 - hujand));
+            _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3(1.0, 0.8, 0.1), saturate(lenKs / 70.0 + (Rn.y - RmR.y) * NORMALMAP_SKY_KUAT)), fr), sored * (1.0 - hujand));
 
             //awan ref
             if (!udw) {
-                vec3 awRv = reflect(wp, Nm);
+                vec3 awRv = reflect(wp, NmR);
                 if (awRv.y > 0.0) {
                     float awDy = AWAN_AIR_TINGGI / sqrt(dot(awRv.xz, awRv.xz) + AWAN_AIR_TINGGI * AWAN_AIR_TINGGI);
                     float awMask = awanRefMetal(awRv.xz, 0.04, gl_FragCoord.xy) * smoothstep(0.0, 0.12, awDy) * AWAN_METAL_KUAT;
@@ -870,9 +876,9 @@ void main() {
 
         //sisi
         if (max(abs(N.x), abs(N.z)) > 0.5) {
-            float awEl = Rm.y;
+            float awEl = RmR.y;
             float awAtas = smoothstep(-SISI_HALUS, SISI_HALUS, awEl);
-            vec3 sisiAtas = mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), clamp(length(Rm.xz) / max(abs(Rm.y), 0.1 / max(lenWp, 0.001)) * 0.1, 0.05, 0.7));
+            vec3 sisiAtas = mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), clamp(length(RmR.xz) / max(abs(RmR.y), 0.1 / max(lenWp, 0.001)) * 0.1, 0.05, 0.7));
             vec3 sisiBawah = vec3(212.0, 232.0, 255.0) / 255.0;
             _finalColor.rgb = mix(_finalColor.rgb, mix(sisiBawah, sisiAtas, awAtas), fr);
 
@@ -883,7 +889,7 @@ void main() {
 
         //awan ref
         if (wp.y > -0.05 && !udw && max(abs(N.x), abs(N.z)) > 0.5) {
-            vec3 awR = reflect(-V, Nm);
+            vec3 awR = reflect(-V, NmR);
             if (awR.y > 0.0) {
                 float awMask = awanRef(awR, AWAN_SPEED_DINDING, gl_FragCoord.xy);
                 vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
