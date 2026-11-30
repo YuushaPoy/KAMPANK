@@ -17,12 +17,16 @@ uniform vec4 FogAndDistanceControl;
 #define SHEET_ATLAS vec2(0.0, 0.0)
 //normalmap metalic
 #define NORMALMAP_KUAT 0.25
+//relief normalmap: shading terang-gelap supaya permukaan terlihat timbul/cekung (tidak mengubah arah refleksi)
+#define NORMALMAP_RELIEF_KUAT 5.0   // seberapa miring normal untuk shading (naikkan = tonjolan makin tajam)
+#define NORMALMAP_RELIEF_SHADE 1.5  // kontras terang-gelap (0.0 = mati)
+#define NORMALMAP_RELIEF_ARAH vec3(0.4, 0.8, 0.45)  // arah cahaya palsu; ubah kalau timbul/cekungnya terbalik
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
 #define SPEC_SUN_BELAH_KETUPAT 1    // 1 = belah ketupat (persegi diputar 45 derajat, seperti matahari di langit), 0 = persegi lurus
-#define SPEC_SUN_UKURAN 0.1        // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
+#define SPEC_SUN_UKURAN 0.07        // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
 #define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
 #define SPEC_AIR_ALFA 2.0           // seberapa cepat specular di air membuat air jadi tidak transparan di area kilatnya (supaya kilat tidak melebar saat air makin buram dari jauh)
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
@@ -486,12 +490,12 @@ vec3 specFresnel(vec3 fr, float amt) {
     return max(fr, vec3_splat(SPEC_FR_MIN * amt));
 }
 
-vec3 normalmapDecode(vec4 tex) {
+vec3 normalmapDecode(vec4 tex, float kuat) {
     if (tex.r <= 0.0 && tex.g <= 0.0 && tex.b <= 0.0) {
         tex.rgb = vec3(0.5, 0.5, 1.0);
     }
     vec3 nm = tex.rgb * 2.0 - 1.0;
-    nm.xy *= NORMALMAP_KUAT * NORMALMAP_FLIP;
+    nm.xy *= kuat * NORMALMAP_FLIP;
     nm.z = max(nm.z, 0.2);
     return normalize(nm);
 }
@@ -816,6 +820,17 @@ void main() {
     }
 #endif
 
+    //relief normalmap
+#if SHEET_AKTIF
+    if (sheetOn && NORMALMAP_RELIEF_SHADE > 0.0) {
+        vec3 reliefN = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, NORMALMAP_RELIEF_KUAT));
+        vec3 reliefL = normalize(NORMALMAP_RELIEF_ARAH);
+        float reliefD = dot(reliefN, reliefL) - dot(N, reliefL);
+        float reliefLit = mix(0.4, 1.0, max(siangd, uv1.x));
+        _finalColor.rgb *= clamp(1.0 + reliefD * NORMALMAP_RELIEF_SHADE * reliefLit, 0.3, 1.8);
+    }
+#endif
+
     //metalic
     float metalAmt = sheetOn ? saturate(sheetData.g * METAL_GAIN) : 1.0;
     bool metalic = (int(oreTex.w * 255.0 + 0.5) == 250) || (sheetOn && sheetData.g > METAL_MIN);
@@ -829,7 +844,7 @@ void main() {
         //normalmap
         vec3 Nm = N;
         if (sheetOn) {
-            Nm = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm));
+            Nm = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, NORMALMAP_KUAT));
         }
         float NdotVm = clamp(dot(Nm, V), 0.001, 1.0);
         vec3 fr = fresnel(vec3_splat(0.3), NdotVm) * metalAmt;
@@ -1043,7 +1058,7 @@ void main() {
         //normalmap
         vec3 Nm = N;
         if (sheetOn) {
-            Nm = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm));
+            Nm = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, NORMALMAP_KUAT));
         }
         float NdotVm = clamp(dot(Nm, V), 0.001, 1.0);
         vec3 fr = fresnel(vec3_splat(0.3), NdotVm) * metalAmt;
