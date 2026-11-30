@@ -23,6 +23,15 @@ uniform vec4 FogControl;
 SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_MatTexture1);
 
+//underwater (samakan dengan RenderChunk: UDW_*)
+#define UDW_FOG_MAX   1.0
+#define UDW_DENSITAS  0.09
+#define UDW_WARNA     vec3(0.02, 0.42, 0.38)
+#define UDW_COLOR     vec3(0.3, 1.1, 0.85)
+#define UDW_SCATTER   6.0
+#define UDW_TERANG    2.0
+#define ACTOR_UDW_ACES 0   // 1 = tonemap ACES ekstra underwater (terrain tidak pakai)
+
 //actor
 #define ACTOR_APA 0.6
 #define ACTOR_AO 1
@@ -122,11 +131,12 @@ highp vec3 actorGrade(highp vec3 c, highp vec4 vFog, highp vec4 vClip, highp vec
         c = mix(c, ec, endF);
     }
 
-    //underwater
+    //underwater (kabut dihitung di actorUdwFog supaya sama dengan terrain)
     if (udw) {
-        c *= vec3(0.3, 1.1, 0.85);
-        c = mix(c, fclr.xyz * sqrt(vec3(0.8, 1.5, 1.4)), ACTOR_APA * clamp(length(-ks) / 50.0, 0.0, 1.0));
+        c *= UDW_COLOR;
+#if ACTOR_UDW_ACES
         c *= ACES(c);
+#endif
     }
 
     //nether
@@ -137,6 +147,20 @@ highp vec3 actorGrade(highp vec3 c, highp vec4 vFog, highp vec4 vClip, highp vec
         c = mix(c, fclr.rgb * vec3(1.5, 1.0, 0.0), clamp(length(-ks) / fctl.z * 1.5, 0.1, 0.2));
     }
     return c;
+}
+
+//fog underwater, rumus sama dengan RenderChunk (udwFog + udwFogCol)
+highp vec3 actorUdwFog(highp vec3 c, highp vec4 vFog, highp vec4 vClip, highp vec4 vLight, highp vec3 vWorld) {
+    highp float fogL = dot(vFog.rgb, vec3(0.2125, 0.7154, 0.0721));
+    highp float wk = smoothstep(0.08, 0.4, fogL);
+    highp float uvy = smoothstep(0.25, 0.55, dot(vLight.xyz, vec3_splat(0.3333)));
+    highp float udwDay = smoothstep(0.1, 0.7, wk * uvy);
+    highp vec3 v = normalize(vWorld);
+    highp float hg = 0.64 / (12.566 * pow(max(1.36 - 1.2 * v.y, 0.01), 1.5));
+    highp vec3 fogCol = UDW_WARNA * (0.05 + udwDay * 0.2) * UDW_TERANG;
+    fogCol *= 1.0 + UDW_SCATTER * hg * udwDay;
+    highp float d = length(-vClip.xyz);
+    return mix(c, fogCol, UDW_FOG_MAX * (1.0 - exp(-d * UDW_DENSITAS)));
 }
 
 //haze
@@ -206,8 +230,13 @@ void main() {
 #endif
 
     albedo.rgb = actorGrade(albedo.rgb, v_fog, v_clipPosition, v_light, v_worldPos);
-    albedo.rgb = applyFog(albedo.rgb, v_fog.rgb, v_fog.a);
-    albedo.rgb = actorHaze(albedo.rgb, v_fog, v_clipPosition);
+    bool actorUdw = (FogControl.x < 0.01) && (FogControl.z >= 1.0) && (endFogAmt(v_fog) <= 0.01);
+    if (actorUdw) {
+        albedo.rgb = actorUdwFog(albedo.rgb, v_fog, v_clipPosition, v_light, v_worldPos);
+    } else {
+        albedo.rgb = applyFog(albedo.rgb, v_fog.rgb, v_fog.a);
+        albedo.rgb = actorHaze(albedo.rgb, v_fog, v_clipPosition);
+    }
     gl_FragColor = albedo;
 #endif
 }
