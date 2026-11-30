@@ -27,14 +27,15 @@ uniform vec4 FogAndDistanceControl;
 #define NORMALMAP_RELIEF_ARAH vec3(0.4, 0.8, 0.45)  // arah cahaya palsu; ubah kalau timbul/cekungnya terbalik
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
-#define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan)
+#define SPEC_SUN_KUAT 0.3            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
 #define SPEC_SUN_BELAH_KETUPAT 1    // 1 = belah ketupat (persegi diputar 45 derajat, seperti matahari di langit), 0 = persegi lurus
-#define SPEC_SUN_UKURAN 0.07        // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
+#define SPEC_SUN_BULAT 1.5          // kebulatan sudut belah ketupat: 1.0 = runcing, 1.5 = agak melengkung, 2.0 = lingkaran
+#define SPEC_SUN_UKURAN 0.06        // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
 #define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
 #define SPEC_AIR_ALFA 2.0           // seberapa cepat specular di air membuat air jadi tidak transparan di area kilatnya (supaya kilat tidak melebar saat air makin buram dari jauh)
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
-#define SPEC_SUN_LEMBUT 0.3         // kelembutan tepi (0 = tajam)
+#define SPEC_SUN_LEMBUT 0.45         // kelembutan tepi (0 = tajam)
 #define SPEC_SUN_DUNIA 1            // 1 = ukuran specular tetap di dunia seperti refleksi awan (tidak melebar saat terbang naik), 0 = ukuran sudut tetap (melebar saat menjauh)
 #define SPEC_SUN_JARAK_REF 10.0     // jarak (blok) di mana ukuran = SPEC_SUN_UKURAN. makin dekat makin besar di layar, makin jauh makin kecil
 #define AIR_GOA_ABU 1.0              // seberapa abu-abu air di dalam gua (0 = warna biru asli, 1 = penuh abu-abu)
@@ -442,7 +443,8 @@ float sunSpecMask(vec3 R, vec3 S, vec3 ax, float dist) {
     float e = SPEC_SUN_UKURAN * 0.45;
     float w = e * SPEC_SUN_LEMBUT + 0.001;
 #if SPEC_SUN_BELAH_KETUPAT
-    return 1.0 - smoothstep(e - w, e + w, (abs(a) + abs(b)) * 0.7071);
+    float rp = pow(pow(abs(a), SPEC_SUN_BULAT) + pow(abs(b), SPEC_SUN_BULAT), 1.0 / SPEC_SUN_BULAT);
+    return 1.0 - smoothstep(e - w, e + w, rp * 0.7071);
 #else
     return (1.0 - smoothstep(e - w, e + w, abs(a))) * (1.0 - smoothstep(e - w, e + w, abs(b)));
 #endif
