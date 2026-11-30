@@ -20,7 +20,9 @@ uniform vec4 FogAndDistanceControl;
 //relief normalmap: shading terang-gelap supaya permukaan terlihat timbul/cekung (tidak mengubah arah refleksi)
 #define NORMALMAP_RELIEF_KUAT 5.0   // seberapa miring normal untuk shading (naikkan = tonjolan makin tajam)
 #define NORMALMAP_RELIEF_SHADE 0.0  // kontras terang-gelap dari cahaya palsu (0.0 = mati). relief sekarang dari pantulan langit/awan, lihat NORMALMAP_REFL_KUAT
-#define NORMALMAP_REFL_KUAT 2.5     // seberapa miring normal untuk pantulan langit dan awan (timbul/cekung terlihat dari pantulannya). 0 = rata
+#define NORMALMAP_REFL_KUAT 1.5     // seberapa miring normal untuk pantulan langit (timbul/cekung terlihat dari pantulannya). 0 = rata
+#define NORMALMAP_AWAN_FAKTOR 0.3   // distorsi pantulan AWAN = REFL_KUAT x angka ini (kecil = awan lebih utuh, tidak pecah-pecah)
+#define NORMALMAP_REFL_GELAP 0.25   // pantulan langit di bagian cekung dibuat lebih gelap sebanyak ini (0 = mati)
 #define NORMALMAP_RELIEF_ARAH vec3(0.4, 0.8, 0.45)  // arah cahaya palsu; ubah kalau timbul/cekungnya terbalik
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
@@ -856,6 +858,10 @@ void main() {
         vec3 Rn = reflect(-V, N);
         vec3 Rm = reflect(-V, Nm);
         vec3 RmR = reflect(-V, NmR);
+        vec3 NmC = N;
+        if (sheetOn) {
+            NmC = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, NORMALMAP_REFL_KUAT * NORMALMAP_AWAN_FAKTOR));
+        }
 
         //lantai
         if (N.y > 0.5) {
@@ -864,7 +870,7 @@ void main() {
 
             //awan ref
             if (!udw) {
-                vec3 awRv = reflect(wp, NmR);
+                vec3 awRv = reflect(wp, NmC);
                 if (awRv.y > 0.0) {
                     float awDy = AWAN_AIR_TINGGI / sqrt(dot(awRv.xz, awRv.xz) + AWAN_AIR_TINGGI * AWAN_AIR_TINGGI);
                     float awMask = awanRefMetal(awRv.xz, 0.04, gl_FragCoord.xy) * smoothstep(0.0, 0.12, awDy) * AWAN_METAL_KUAT;
@@ -889,13 +895,17 @@ void main() {
 
         //awan ref
         if (wp.y > -0.05 && !udw && max(abs(N.x), abs(N.z)) > 0.5) {
-            vec3 awR = reflect(-V, NmR);
+            vec3 awR = reflect(-V, NmC);
             if (awR.y > 0.0) {
                 float awMask = awanRef(awR, AWAN_SPEED_DINDING, gl_FragCoord.xy);
                 vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
                 _finalColor.rgb = mix(_finalColor.rgb, awHasil, fr);
             }
         }
+
+        //bagian cekung (miring ke bawah) memantulkan langit lebih gelap supaya relief terasa dalam
+        float reliefGelap = saturate((Rn.y - RmR.y) * 3.0);
+        _finalColor.rgb *= 1.0 - NORMALMAP_REFL_GELAP * reliefGelap * fr.x;
 
 #if SPEC_SUN_AKTIF
         _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * specFresnel(fr, metalAmt) * specGate;
