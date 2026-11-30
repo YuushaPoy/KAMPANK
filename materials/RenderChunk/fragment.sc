@@ -27,6 +27,10 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_AIR_ALFA 2.0           // seberapa cepat specular di air membuat air jadi tidak transparan di area kilatnya (supaya kilat tidak melebar saat air makin buram dari jauh)
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
 #define SPEC_SUN_LEMBUT 0.3         // kelembutan tepi (0 = tajam)
+#define SPEC_SUN_DUNIA 1            // 1 = ukuran specular tetap di dunia seperti refleksi awan (tidak melebar saat terbang naik), 0 = ukuran sudut tetap (melebar saat menjauh)
+#define SPEC_SUN_JARAK_REF 10.0     // jarak (blok) di mana ukuran = SPEC_SUN_UKURAN. makin dekat makin besar di layar, makin jauh makin kecil
+#define SPEC_SUN_SISI_A 0.05        // duskW di bawah ini: matahari dikunci tepat di atas kepala (posisi tetap seperti refleksi awan)
+#define SPEC_SUN_SISI_B 0.3         // duskW di atas ini: matahari sepenuhnya di sisi timur/barat
 #define SPEC_SUN_TINGGI 0.85        // ketinggian matahari siang (komponen y, 0..1)
 #define SPEC_SUN_RENDAH 0.12        // ketinggian matahari saat fajar/senja
 #define SPEC_SUN_MANUAL vec3(0.0, 0.0, 0.0)  // isi arah matahari sendiri (mis. vec3(0.5,0.7,-0.5)); (0,0,0) = otomatis
@@ -412,7 +416,7 @@ vec3 tangentSumbu(vec3 nn) {
 }
 
 //normalmap
-float sunSpecMask(vec3 R, vec3 S, vec3 ax) {
+float sunSpecMask(vec3 R, vec3 S, vec3 ax, float dist) {
     float d = dot(R, S);
     if (d <= 0.02) {
         return 0.0;
@@ -420,6 +424,11 @@ float sunSpecMask(vec3 R, vec3 S, vec3 ax) {
     vec3 v = normalize(cross(S, ax));
     float a = dot(R, ax) / d;
     float b = dot(R, v) / d;
+#if SPEC_SUN_DUNIA
+    float sk = max(dist / SPEC_SUN_JARAK_REF, 0.3);
+    a *= sk;
+    b *= sk;
+#endif
     float e = SPEC_SUN_UKURAN * 0.45;
     float w = e * SPEC_SUN_LEMBUT + 0.001;
 #if SPEC_SUN_BELAH_KETUPAT
@@ -435,13 +444,16 @@ float sunGlowProf(int i) {
     return (k == 0) ? q.x : ((k == 1) ? q.y : ((k == 2) ? q.z : q.w));
 }
 
-vec3 sunSpecTex(vec3 R, vec3 S, vec3 ax) {
+vec3 sunSpecTex(vec3 R, vec3 S, vec3 ax, float dist) {
     float d = dot(R, S);
     if (d <= 0.02) {
         return vec3_splat(0.0);
     }
     vec3 v = normalize(cross(S, ax));
     vec2 ab = vec2(dot(R, ax), dot(R, v)) / d;
+#if SPEC_SUN_DUNIA
+    ab *= max(dist / SPEC_SUN_JARAK_REF, 0.3);
+#endif
     vec2 uv = ab / SPEC_SUN_UKURAN * 0.5 + 0.5;
     if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
         return vec3_splat(0.0);
@@ -463,9 +475,9 @@ vec3 sunSpecTex(vec3 R, vec3 S, vec3 ax) {
 }
 
 #if SPEC_SUN_TEX
-#define SPEC_FN(R, S, A) sunSpecTex(R, S, A)
+#define SPEC_FN(R, S, A) sunSpecTex(R, S, A, lenWp)
 #else
-#define SPEC_FN(R, S, A) vec3_splat(sunSpecMask(R, S, A))
+#define SPEC_FN(R, S, A) vec3_splat(sunSpecMask(R, S, A, lenWp))
 #endif
 
 vec3 specFresnel(vec3 fr, float amt) {
@@ -733,7 +745,9 @@ void main() {
 #if SPEC_SUN_AKTIF
     float specY = mix(SPEC_SUN_TINGGI, SPEC_SUN_RENDAH, duskW);
     float specH = sqrt(max(1.0 - specY * specY, 0.0));
-    vec3 specS = normalize(vec3(0.7071 * sunSide * specH, specY, -0.7071 * sunSide * specH));
+    //sunSide bergantung arah kamera (sunLihat) dan bisa loncat saat duskW kecil -> arah matahari ikut bergeser. Dikunci: hanya dipakai saat fajar/senja benar-benar aktif
+    float specSide = sunSide * smoothstep(SPEC_SUN_SISI_A, SPEC_SUN_SISI_B, duskW);
+    vec3 specS = normalize(vec3(0.7071 * specSide * specH, specY, -0.7071 * specSide * specH));
     if (dot(SPEC_SUN_MANUAL, SPEC_SUN_MANUAL) > 0.01) {
         specS = normalize(SPEC_SUN_MANUAL);
     }
