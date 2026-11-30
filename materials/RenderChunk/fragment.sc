@@ -22,13 +22,15 @@ uniform vec4 FogAndDistanceControl;
 #define SPEC_SUN_KUAT 0.5            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
 #define SPEC_SUN_BELAH_KETUPAT 1    // 1 = belah ketupat (persegi diputar 45 derajat, seperti matahari di langit), 0 = persegi lurus
-#define SPEC_SUN_UKURAN 0.3         // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
+#define SPEC_SUN_UKURAN 0.24        // setengah lebar SELURUH texture matahari (inti = 1/4-nya). 0.3 = ukuran matahari vanilla
 #define SPEC_FR_MIN 0.75            // batas bawah fresnel untuk specular, supaya ukuran/terang tidak mengecil saat melihat dari atas (0 = ikut fresnel asli)
 #define SPEC_AIR_ALFA 2.0           // seberapa cepat specular di air membuat air jadi tidak transparan di area kilatnya (supaya kilat tidak melebar saat air makin buram dari jauh)
 #define SPEC_SUN_GLOW 1.0           // terang glow redup di sekeliling inti (0 = tanpa glow)
 #define SPEC_SUN_LEMBUT 0.3         // kelembutan tepi (0 = tajam)
 #define SPEC_SUN_DUNIA 1            // 1 = ukuran specular tetap di dunia seperti refleksi awan (tidak melebar saat terbang naik), 0 = ukuran sudut tetap (melebar saat menjauh)
 #define SPEC_SUN_JARAK_REF 10.0     // jarak (blok) di mana ukuran = SPEC_SUN_UKURAN. makin dekat makin besar di layar, makin jauh makin kecil
+#define AIR_GOA_ABU 1.0              // seberapa abu-abu air di dalam gua (0 = warna biru asli, 1 = penuh abu-abu)
+#define AIR_GOA_WARNA vec3(0.38, 0.40, 0.43)  // warna abu-abu air di dalam gua
 #define SPEC_SUN_SISI_A 0.05        // duskW di bawah ini: matahari dikunci tepat di atas kepala (posisi tetap seperti refleksi awan)
 #define SPEC_SUN_SISI_B 0.3         // duskW di atas ini: matahari sepenuhnya di sisi timur/barat
 #define SPEC_SUN_TINGGI 0.85        // ketinggian matahari siang (komponen y, 0..1)
@@ -1247,6 +1249,9 @@ void main() {
         _finalColor.rgb = mix(_finalColor.rgb, airHujan + wave * 0.03, hujand * smoothstep(0.1, 0.4, wk) * (1.0 - isudw));
         //riak siang hari
         _finalColor.rgb += (wave - 0.42) * 0.5 * OMBAK_KUAT_SIANG * vec3(0.45, 0.7, 1.0) * siangd * (1.0 - hujand);
+
+        //air di dalam gua jadi abu-abu
+        _finalColor.rgb = mix(_finalColor.rgb, AIR_GOA_WARNA, goa * AIR_GOA_ABU);
 
         //shadow block di air
         float shadowAir = smoothstep(1.0, 0.95, uv1.y);
