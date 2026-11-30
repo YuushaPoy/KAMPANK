@@ -22,7 +22,8 @@ uniform vec4 FogAndDistanceControl;
 #define NORMALMAP_RELIEF_SHADE 0.0  // kontras terang-gelap dari cahaya palsu (0.0 = mati). relief sekarang dari pantulan langit/awan, lihat NORMALMAP_REFL_KUAT
 #define NORMALMAP_REFL_KUAT 1.5     // seberapa miring normal untuk pantulan langit (timbul/cekung terlihat dari pantulannya). 0 = rata
 #define NORMALMAP_AWAN_FAKTOR 0.3   // distorsi pantulan AWAN = REFL_KUAT x angka ini (kecil = awan lebih utuh, tidak pecah-pecah)
-#define NORMALMAP_REFL_GELAP 0.25   // pantulan langit di bagian cekung dibuat lebih gelap sebanyak ini (0 = mati)
+#define NORMALMAP_REFL_GELAP 0.5    // pantulan langit di bagian cekung dibuat lebih gelap sebanyak ini (0 = mati)
+#define NORMALMAP_REFL_GELAP_CAHAYA 2.0  // seberapa besar sisi yang menjauh dari arah cahaya (NORMALMAP_RELIEF_ARAH) dianggap cekung/gelap. Penting di lantai datar (0 = hanya dari pantulan langit)
 #define NORMALMAP_RELIEF_ARAH vec3(0.4, 0.8, 0.45)  // arah cahaya palsu; ubah kalau timbul/cekungnya terbalik
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
@@ -904,7 +905,13 @@ void main() {
         }
 
         //bagian cekung (miring ke bawah) memantulkan langit lebih gelap supaya relief terasa dalam
-        float reliefGelap = saturate((Rn.y - RmR.y) * 3.0);
+        vec3 NmD = N;
+        if (sheetOn) {
+            NmD = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, NORMALMAP_RELIEF_KUAT));
+        }
+        vec3 reliefLd = normalize(NORMALMAP_RELIEF_ARAH);
+        float reliefLambat = dot(NmD, reliefLd) - dot(N, reliefLd);
+        float reliefGelap = saturate((Rn.y - RmR.y) * 3.0 + max(-reliefLambat, 0.0) * NORMALMAP_REFL_GELAP_CAHAYA);
         _finalColor.rgb *= 1.0 - NORMALMAP_REFL_GELAP * reliefGelap * fr.x;
 
 #if SPEC_SUN_AKTIF
