@@ -30,6 +30,8 @@ SAMPLER2D_AUTOREG(s_MatTexture1);
 #define UDW_COLOR     vec3(0.3, 1.1, 0.85)
 #define UDW_SCATTER   6.0
 #define UDW_TERANG    2.0
+#define UDW_RG_MAX 0.5   // deteksi underwater lewat warna fog: merah/hijau di bawah ini (air ~0.15-0.33; menu/langit/dunia biasa ~0.75+)
+#define UDW_Y_MAX 0.8    // FogControl.y harus di bawah ini (dipakai juga RenderChunk di deteksi air). isi 9.0 untuk mematikan
 #define ACTOR_UDW_ACES 0   // 1 = tonemap ACES ekstra underwater (terrain tidak pakai)
 
 //actor
@@ -76,6 +78,12 @@ highp vec3 actorSaturation(highp vec3 rgb, highp float adjustment) {
 }
 
 //grade
+//deteksi underwater: FogControl.x saja bocor ke menu/inventory/pause, jadi diperketat dengan warna fog (air = hijau-biru, merah kecil)
+bool actorDeteksiUdw(highp vec4 fctl, highp vec4 fclr, bool akhir) {
+    return (fctl.x < 0.01) && (fctl.y < UDW_Y_MAX) && !akhir
+        && (fclr.r < fclr.g * UDW_RG_MAX) && (fclr.b > fclr.g) && (fclr.r < 0.35);
+}
+
 highp vec3 actorGrade(highp vec3 c, highp vec4 vFog, highp vec4 vClip, highp vec4 vLight, highp vec3 vWorld) {
     highp vec4 fctl = FogControl;
     if (fctl.z < 1.0) {
@@ -85,7 +93,7 @@ highp vec3 actorGrade(highp vec3 c, highp vec4 vFog, highp vec4 vClip, highp vec
     highp vec3 ks = vClip.xyz;
     highp float endF = endFogAmt(fclr);
     bool akhir = endF > 0.01;
-    bool udw = (fctl.x < 0.01) && !akhir;
+    bool udw = actorDeteksiUdw(fctl, fclr, akhir);
     highp float endK = (fctl.x < 0.01) ? END_DIM : 1.0;
     bool nether = (fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2);
 
@@ -230,7 +238,7 @@ void main() {
 #endif
 
     albedo.rgb = actorGrade(albedo.rgb, v_fog, v_clipPosition, v_light, v_worldPos);
-    bool actorUdw = (FogControl.x < 0.01) && (FogControl.z >= 1.0) && (endFogAmt(v_fog) <= 0.01);
+    bool actorUdw = (FogControl.z >= 1.0) && actorDeteksiUdw(FogControl, v_fog, endFogAmt(v_fog) > 0.01);
     if (actorUdw) {
         albedo.rgb = actorUdwFog(albedo.rgb, v_fog, v_clipPosition, v_light, v_worldPos);
     } else {
