@@ -16,6 +16,27 @@ uniform vec4 MeshContext;
 
 #define FOG_AMOUNT 0.3
 
+//gerakan daun lewat alpha texture (penanda alpha 251 di texture daun)
+#define DAUN_ALPHA_AKTIF 1   // 0 = matikan (kalau terrain jadi hilang/aneh, vertex texture fetch tidak didukung)
+#define DAUN_ALPHA 251
+
+#if DAUN_ALPHA_AKTIF && (defined(ALPHA_TEST) || defined(DEPTH_ONLY_ALPHA_TEST)) && !defined(SEASONS)
+SAMPLER2D_AUTOREG(s_MatTexture);
+
+//penanda dibaca di texel sudut tile; sudut vertex tepat di batas tile, jadi dicek empat texel diagonal terdekat
+bool daunPenanda(vec2 uv) {
+    vec2 at = vec2(textureSize(s_MatTexture, 0));
+    vec2 h = 0.5 / at;
+    float a0 = texture2DLod(s_MatTexture, uv + vec2(h.x, h.y), 0.0).a;
+    float a1 = texture2DLod(s_MatTexture, uv + vec2(-h.x, h.y), 0.0).a;
+    float a2 = texture2DLod(s_MatTexture, uv + vec2(h.x, -h.y), 0.0).a;
+    float a3 = texture2DLod(s_MatTexture, uv + vec2(-h.x, -h.y), 0.0).a;
+    float m = float(DAUN_ALPHA) / 255.0;
+    float e = 0.5 / 255.0;
+    return (abs(a0 - m) < e) || (abs(a1 - m) < e) || (abs(a2 - m) < e) || (abs(a3 - m) < e);
+}
+#endif
+
 //bawah air
 bool underwater() {
     vec4 f = FogColor;
@@ -28,7 +49,7 @@ bool underwater() {
 }
 
 //gerakan vertex
-vec3 gerak(vec3 lpos, vec4 col, float sky) {
+vec3 gerak(vec3 lpos, vec4 col, float sky, vec2 uvd) {
     float t = ViewPositionAndTime.w;
     float ph = (lpos.x + lpos.y + lpos.z) * 1.1781;
     vec3 frp = fract(lpos);
@@ -42,7 +63,13 @@ vec3 gerak(vec3 lpos, vec4 col, float sky) {
     #else
     bool tinted = (col.r != col.g && col.g != col.b && frp.y != 0.015625);
     bool pucuk = (frp.y == 0.9375 && (frp.x == 0.0 || frp.z == 0.0));
-    if (col.a == 0.0 || tinted || pucuk) {
+    bool daun = false;
+    #if DAUN_ALPHA_AKTIF
+    if (!(col.a == 0.0 || tinted || pucuk)) {
+        daun = daunPenanda(uvd);
+    }
+    #endif
+    if (col.a == 0.0 || tinted || pucuk || daun) {
         o.x += sin(t * 2.0 + ph) * 0.03;
     }
     #endif
@@ -103,7 +130,7 @@ void main() {
     //gerak
     vec3 gerakOff = vec3_splat(0.0);
 #if !defined(INSTANCING) && !defined(RENDER_AS_BILLBOARDS)
-    gerakOff = gerak(a_position, a_color0, lightmapUV.y);
+    gerakOff = gerak(a_position, a_color0, lightmapUV.y, uv0);
 #endif
     vec4 position = jitterVertexPosition(worldPos + gerakOff);
 
