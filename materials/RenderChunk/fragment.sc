@@ -26,6 +26,24 @@ uniform vec4 FogAndDistanceControl;
 #define NORMALMAP_REFL_GELAP_CAHAYA 2.0  // seberapa besar sisi yang menjauh dari arah cahaya (NORMALMAP_RELIEF_ARAH) dianggap cekung/gelap. Penting di lantai datar (0 = hanya dari pantulan langit)
 #define NORMALMAP_RELIEF_ARAH vec3(0.4, 0.8, 0.45)  // arah cahaya palsu; ubah kalau timbul/cekungnya terbalik
 //specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
+//nether (gaya crimson: merah, fog tebal, cahaya hangat)
+#define NETHER_G_MAX 0.4                 // deteksi nether lewat warna fog: hijau/merah harus di bawah ini (nether ~0.15, senja overworld ~0.5+)
+#define NETHER_GAYA_BARU 1               // 0 = pakai gaya nether lama
+#define NETHER_TINT vec3(1.35, 0.55, 0.45)   // warna dominan
+#define NETHER_SATURASI 0.35             // 0 = semua jadi satu warna, 1 = warna asli texture
+#define NETHER_GELAP 0.35                // kegelapan area tanpa cahaya blok (1 = tidak digelapkan)
+#define NETHER_GELAP_MULAI 0.15          // uv cahaya blok di bawah ini = paling gelap
+#define NETHER_GELAP_AKHIR 0.75          // di atas ini = tidak digelapkan
+#define NETHER_CAHAYA_WARNA vec3(1.0, 0.45, 0.15)
+#define NETHER_CAHAYA_POW 3.0            // makin besar, cahaya makin terpusat dekat sumber
+#define NETHER_CAHAYA_KUAT 0.9           // terang cahaya hangat dari sumber
+#define NETHER_TERANG 1.05               // terang keseluruhan
+#define NETHER_FOG_PENGALI vec3(2.6, 1.8, 1.8)  // fog dekat = warna fog game x ini (supaya lebih terang dan merah)
+#define NETHER_FOG_DENSITAS 0.045        // makin besar fog makin tebal
+#define NETHER_FOG_MAX 0.95              // fog maksimum
+#define NETHER_FOG_LATAR_A 0.7           // jarak relatif (0..1 render distance) tempat fog mulai menyatu ke warna latar
+#define NETHER_FOG_PAKAI_KONSTAN 1       // 1 = fog pakai NETHER_FOG_WARNA (cocok dengan langit nether di Sky), 0 = menyatu ke warna fog game
+#define NETHER_FOG_WARNA vec3(0.65, 0.08, 0.05)  // harus sama dengan SKY_NETHER_HORIZON di Sky
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.3            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
@@ -703,7 +721,7 @@ void main() {
     vec2 rt = clamp((FogAndDistanceControl.xy - rf) / (vec2(0.23, 0.7) - rf), 0.0, 1.0);
     float rk = rt.x * rt.y;
     float hujand = rk * rk * (3.0 - 2.0 * rk);
-    bool nether = (fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2);
+    bool nether = (fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2 && fclr.g < fclr.r * NETHER_G_MAX);
     float endF = endFogAmt(fclr);
     bool akhir = endF > 0.01;
 #if defined(TRANSPARENT)
@@ -711,7 +729,7 @@ void main() {
 #else
     bool udw = (fctl.x < 0.01) && !akhir;
 #endif
-    float isnether = step(fclr.b, fclr.r) * step(fclr.r, 0.4999) * step(fclr.b, 0.1999);
+    float isnether = step(fclr.b, fclr.r) * step(fclr.r, 0.4999) * step(fclr.b, 0.1999) * step(fclr.g, fclr.r * NETHER_G_MAX);
     float isudw = step(fctl.x, 0.00999) * (akhir ? 0.0 : 1.0);
     float isakhir = endF;
 
@@ -985,11 +1003,35 @@ void main() {
 
     //nether
     if (nether) {
+#if NETHER_GAYA_BARU
+        //1) coloring: dominan merah-kecoklatan, saturasi diturunkan supaya semua blok senada
+        float nL = dot(_finalColor.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 nCol = mix(vec3_splat(nL) * NETHER_TINT, _finalColor.rgb * NETHER_TINT, NETHER_SATURASI);
+
+        //2) pencahayaan: area tanpa cahaya blok digelapkan, area terang (lava, glowstone, shroomlight) menonjol dan hangat
+        float nLight = smoothstep(NETHER_GELAP_MULAI, NETHER_GELAP_AKHIR, uv1.x);
+        nCol *= mix(NETHER_GELAP, 1.0, nLight);
+        float nPulse = 0.93 + 0.07 * sin(ViewPositionAndTime.w * 2.5 + p.x * 0.6 + p.z * 0.6);
+        nCol += NETHER_CAHAYA_WARNA * pow(uv1.x, NETHER_CAHAYA_POW) * NETHER_CAHAYA_KUAT * nPulse * (1.0 - saturate(nCol));
+        nCol = Tm(nCol) * NETHER_TERANG;
+
+        //3) fog: merah tebal, makin jauh makin menyatu ke warna latar (warna fog game)
+        float nDist = lenKs / max(fctl.z, 1.0);
+        vec3 nFogDekat = clamp(fclr.rgb * NETHER_FOG_PENGALI, 0.0, 1.0);
+#if NETHER_FOG_PAKAI_KONSTAN
+        vec3 nFogCol = NETHER_FOG_WARNA;
+#else
+        vec3 nFogCol = mix(nFogDekat, fclr.rgb, smoothstep(NETHER_FOG_LATAR_A, 1.0, nDist));
+#endif
+        float nFog = (1.0 - exp(-lenKs * NETHER_FOG_DENSITAS)) * NETHER_FOG_MAX;
+        _finalColor.rgb = mix(nCol, nFogCol, saturate(nFog));
+#else
         _finalColor.rgb *= vec3(1.5, 0.9, 0.0) * (1.0 - sored);
         _finalColor.rgb += vec3_splat(0.2);
         _finalColor.rgb = Tm(_finalColor.rgb) * 0.9;
         vec3 fogn = mix(_finalColor.rgb, fclr.rgb * vec3(1.5, 1.0, 0.0), clamp(lenKs / fctl.z * 1.5, 0.1, 0.2));
         _finalColor.rgb = fogn;
+#endif
     }
 
     //glow
