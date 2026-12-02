@@ -172,6 +172,10 @@ SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #define GLOW_BLOOM_KUAT 1.6
 #define GLOW_BLOOM_MULAI 0.4
 #define GLOW_BLOOM_PUTIH 0.6
+//glow di nether
+#define NETHER_GLOW_KUAT 1.8      // pengali terang glow di nether (1.0 = sama seperti overworld)
+#define NETHER_GLOW_MIN 0.9       // glow di nether minimal segini, tidak diredam oleh naungan/siang
+#define NETHER_GLOW_FADE_A 0.85   // jarak relatif (0..1 render distance) tempat glow mulai memudar di nether
 
 //bayangan awan
 #define BAYANG_AWAN 1
@@ -334,6 +338,11 @@ float glowFactor(float lenK, float skyL, float wkS, float malamS) {
     float terang = mix(GLOW_SIANG, 1.0, malamS) * naungan;
     float pulse = 1.0 + GLOW_DENYUT * sin(ViewPositionAndTime.w * 1.5);
     return terang * fade * pulse;
+}
+
+float glowNether(float gf, float lenK, float fogEnd) {
+    float fade = 1.0 - smoothstep(NETHER_GLOW_FADE_A, 1.0, lenK / max(fogEnd, 1.0));
+    return max(gf, NETHER_GLOW_MIN * fade) * NETHER_GLOW_KUAT;
 }
 
 float hashAwan(vec2 q) {
@@ -1042,6 +1051,9 @@ void main() {
         }
         if (oreGlow > 0.0) {
             float gf = glowFactor(lenKs, uv1.y, wk, malamd);
+            if (nether) {
+                gf = glowNether(gf, lenKs, FogAndDistanceControl.z);
+            }
             _finalColor.rgb = mix(_finalColor.rgb, oreTex.rgb * GLOW_DASAR, saturate(oreGlow * gf * GLOW_TETAP));
             _finalColor.rgb += glowBloom(oreTex.rgb * oreGlow * GLOW_INTENSITY * gf);
         }
@@ -1212,6 +1224,9 @@ void main() {
         float oreGlow = oreGlowCode(oreTex.w);
         if (oreGlow > 0.0) {
             float gf = glowFactor(lenKs, uv1.y, wk, malamd);
+            if (nether) {
+                gf = glowNether(gf, lenKs, FogAndDistanceControl.z);
+            }
             _finalColor.rgb = mix(_finalColor.rgb, oreTex.rgb * GLOW_DASAR, saturate(oreGlow * gf * GLOW_TETAP));
             _finalColor.rgb += glowBloom(oreTex.rgb * oreGlow * GLOW_INTENSITY * gf);
         }
@@ -1468,6 +1483,9 @@ void main() {
         }
         if (oreGlow > 0.0) {
             float gf = glowFactor(lenKs, uv1.y, wk, malamd);
+            if (nether) {
+                gf = glowNether(gf, lenKs, FogAndDistanceControl.z);
+            }
             _finalColor.rgb = mix(_finalColor.rgb, oreTex.rgb * GLOW_DASAR, saturate(oreGlow * gf * GLOW_TETAP));
             _finalColor.rgb += glowBloom(oreTex.rgb * oreGlow * GLOW_INTENSITY * gf);
         }
