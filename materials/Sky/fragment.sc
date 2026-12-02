@@ -25,6 +25,14 @@ float bayer8(vec2 a) {
 #define UDW_TERANG 2.0
 #define UDW_RG_MAX 0.5   // fog underwater: merah/hijau di bawah ini (air ~0.15-0.33, langit malam/siang di luar air ~0.76-0.81)
 
+//langit nether (menggantikan warna langit biasa saat di nether; samakan SKY_NETHER_HORIZON dengan NETHER_FOG_WARNA di RenderChunk)
+#define SKY_NETHER_AKTIF 1
+#define NETHER_G_MAX 0.4   // fog nether: hijau/merah di bawah ini (nether ~0.15, senja overworld ~0.5+), supaya senja tidak dianggap nether
+#define SKY_NETHER_HORIZON vec3(0.65, 0.08, 0.05)   // warna di cakrawala (harus sama dengan NETHER_FOG_WARNA)
+#define SKY_NETHER_ZENITH vec3(0.28, 0.03, 0.03)    // warna di puncak langit
+#define SKY_NETHER_TINGGI 0.8                       // seberapa cepat warna beralih ke puncak (makin besar = gradasi makin lambat)
+#define SKY_NETHER_ASAP 0.12                        // asap/kabut tipis bergerak (0 = mati)
+
 #define AWAN_BAYER 1
 #define AWAN_DITHER 0.02
 
@@ -86,7 +94,7 @@ void main() {
     diffuse.rgb = mix(diffuse.rgb, vec3_splat(1.0), awanMask);
 
     //underwater
-    bool nether = (fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2);
+    bool nether = (fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2 && fclr.g < fclr.r * NETHER_G_MAX);
     bool udw = (FogAndDistanceControl.x < 0.01) && (fclr.r < fclr.g * UDW_RG_MAX) && (fclr.b > fclr.g) && (fclr.r < 0.35);
     if (!(nether)) {
         if (udw) {
@@ -97,6 +105,20 @@ void main() {
             diffuse.rgb = udwFogCol;
         }
     }
+
+#if SKY_NETHER_AKTIF
+    if (nether) {
+        float nT = smoothstep(0.0, SKY_NETHER_TINGGI, d.y);
+        vec3 nSky = mix(SKY_NETHER_HORIZON, SKY_NETHER_ZENITH, nT);
+        vec2 nb = d.xz / max(d.y + 0.35, 0.1);
+        vec2 ni = floor(nb * 2.2 + vec2(waktu * 0.03, waktu * 0.02));
+        vec2 nf = fract(nb * 2.2 + vec2(waktu * 0.03, waktu * 0.02));
+        nf = nf * nf * (3.0 - 2.0 * nf);
+        float nn = mix(mix(hash(ni), hash(ni + vec2(1.0, 0.0)), nf.x), mix(hash(ni + vec2(0.0, 1.0)), hash(ni + vec2(1.0, 1.0)), nf.x), nf.y);
+        nSky *= 1.0 + (nn - 0.5) * SKY_NETHER_ASAP * 2.0 * nT;
+        diffuse.rgb = nSky;
+    }
+#endif
 #endif
 
     gl_FragColor = diffuse;
