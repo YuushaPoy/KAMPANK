@@ -51,14 +51,14 @@ float bayer8(vec2 a) {
 //cakrawala = warna fog biome (harus sama dengan NBG_FOG_* di RenderChunk), puncak langit = lebih gelap
 #define NBG_FOG_W vec3(0.65, 0.08, 0.05)
 #define NBG_FOG_C vec3(0.75, 0.05, 0.06)
-#define NBG_FOG_V vec3(0.10, 0.32, 0.45)
-#define NBG_FOG_S vec3(0.10, 0.45, 0.52)
-#define NBG_FOG_B vec3(0.46, 0.43, 0.50)
+#define NBG_FOG_V vec3(0.08, 0.26, 0.38)
+#define NBG_FOG_S vec3(0.07, 0.33, 0.40)
+#define NBG_FOG_B vec3(0.30, 0.28, 0.33)
 #define NBG_ZENITH_W vec3(0.28, 0.03, 0.03)
 #define NBG_ZENITH_C vec3(0.30, 0.02, 0.04)
-#define NBG_ZENITH_V vec3(0.03, 0.11, 0.20)
-#define NBG_ZENITH_S vec3(0.03, 0.16, 0.20)
-#define NBG_ZENITH_B vec3(0.17, 0.16, 0.21)
+#define NBG_ZENITH_V vec3(0.02, 0.08, 0.15)
+#define NBG_ZENITH_S vec3(0.02, 0.12, 0.15)
+#define NBG_ZENITH_B vec3(0.12, 0.11, 0.15)
 
 #define AWAN_BAYER 1
 #define AWAN_DITHER 0.02
