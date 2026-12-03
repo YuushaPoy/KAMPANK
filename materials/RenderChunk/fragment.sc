@@ -71,8 +71,8 @@ uniform vec4 FogAndDistanceControl;
 #define NBG_TINT_B vec3(0.95, 0.90, 1.05)
 #define NBG_SAT_W 0.35
 #define NBG_SAT_C 0.40
-#define NBG_SAT_V 0.45
-#define NBG_SAT_S 0.35
+#define NBG_SAT_V 0.55
+#define NBG_SAT_S 0.50
 #define NBG_SAT_B 0.20
 //light: kegelapan area tanpa cahaya blok (1 = tidak digelapkan) dan warna cahaya dari sumber
 #define NBG_GELAP_W 0.35
@@ -82,20 +82,26 @@ uniform vec4 FogAndDistanceControl;
 #define NBG_GELAP_B 0.30
 #define NBG_CAHAYA_W vec3(1.00, 0.45, 0.15)
 #define NBG_CAHAYA_C vec3(1.00, 0.30, 0.12)
-#define NBG_CAHAYA_V vec3(0.30, 0.85, 0.75)
-#define NBG_CAHAYA_S vec3(0.20, 0.75, 1.00)
+#define NBG_CAHAYA_V vec3(0.18, 0.60, 0.55)
+#define NBG_CAHAYA_S vec3(0.12, 0.50, 0.72)
 #define NBG_CAHAYA_B vec3(1.00, 0.55, 0.25)
+//terang akhir per biome (1.0 = sama dengan NETHER_TERANG). Turunkan kalau biome terasa over bright, naikkan kalau terlalu gelap
+#define NBG_TERANG_W 1.00
+#define NBG_TERANG_C 1.00
+#define NBG_TERANG_V 0.72
+#define NBG_TERANG_S 0.78
+#define NBG_TERANG_B 0.78
 //fog: warna dan pengali ketebalan (HARUS sama dengan NBG_FOG_* di Sky supaya cakrawala menyatu)
 #define NBG_FOG_W vec3(0.65, 0.08, 0.05)
 #define NBG_FOG_C vec3(0.75, 0.05, 0.06)
-#define NBG_FOG_V vec3(0.10, 0.32, 0.45)
-#define NBG_FOG_S vec3(0.10, 0.45, 0.52)
-#define NBG_FOG_B vec3(0.46, 0.43, 0.50)
+#define NBG_FOG_V vec3(0.08, 0.26, 0.38)
+#define NBG_FOG_S vec3(0.07, 0.33, 0.40)
+#define NBG_FOG_B vec3(0.30, 0.28, 0.33)
 #define NBG_FOGD_W 1.0
 #define NBG_FOGD_C 1.1
 #define NBG_FOGD_V 0.9
-#define NBG_FOGD_S 1.5
-#define NBG_FOGD_B 1.7
+#define NBG_FOGD_S 1.2
+#define NBG_FOGD_B 1.4
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.3            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
@@ -225,7 +231,7 @@ SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #define GLOW_BLOOM_MULAI 0.4
 #define GLOW_BLOOM_PUTIH 0.6
 //glow di nether
-#define NETHER_GLOW_KUAT 1.8      // pengali terang glow di nether (1.0 = sama seperti overworld)
+#define NETHER_GLOW_KUAT 1.5      // pengali terang glow di nether (1.0 = sama seperti overworld)
 #define NETHER_GLOW_MIN 0.9       // glow di nether minimal segini, tidak diredam oleh naungan/siang
 #define NETHER_GLOW_FADE_A 0.85   // jarak relatif (0..1 render distance) tempat glow mulai memudar di nether
 
@@ -1122,6 +1128,7 @@ void main() {
         float nGelap = nbMix1(NBG_GELAP_W, NBG_GELAP_C, NBG_GELAP_V, NBG_GELAP_S, NBG_GELAP_B, nbG, nbGB);
         vec3 nCahaya = nbMix3(NBG_CAHAYA_W, NBG_CAHAYA_C, NBG_CAHAYA_V, NBG_CAHAYA_S, NBG_CAHAYA_B, nbG, nbGB);
         vec3 nFogWarna = nbMix3(NBG_FOG_W, NBG_FOG_C, NBG_FOG_V, NBG_FOG_S, NBG_FOG_B, nbG, nbGB);
+        float nTerang = nbMix1(NBG_TERANG_W, NBG_TERANG_C, NBG_TERANG_V, NBG_TERANG_S, NBG_TERANG_B, nbG, nbGB);
         float nFogD = nbMix1(NBG_FOGD_W, NBG_FOGD_C, NBG_FOGD_V, NBG_FOGD_S, NBG_FOGD_B, nbG, nbGB);
 #else
         vec3 nTint = NETHER_TINT;
@@ -1129,6 +1136,7 @@ void main() {
         float nGelap = NETHER_GELAP;
         vec3 nCahaya = NETHER_CAHAYA_WARNA;
         vec3 nFogWarna = NETHER_FOG_WARNA;
+        float nTerang = 1.0;
         float nFogD = 1.0;
 #endif
         //1) coloring: dominan merah-kecoklatan, saturasi diturunkan supaya semua blok senada
@@ -1140,7 +1148,7 @@ void main() {
         nCol *= mix(nGelap, 1.0, nLight);
         float nPulse = 0.93 + 0.07 * sin(ViewPositionAndTime.w * 2.5 + p.x * 0.6 + p.z * 0.6);
         nCol += nCahaya * pow(uv1.x, NETHER_CAHAYA_POW) * NETHER_CAHAYA_KUAT * nPulse * (1.0 - saturate(nCol));
-        nCol = Tm(nCol) * NETHER_TERANG;
+        nCol = Tm(nCol) * NETHER_TERANG * nTerang;
 
         //3) fog: merah tebal, makin jauh makin menyatu ke warna latar (warna fog game)
         float nDist = lenKs / max(fctl.z, 1.0);
