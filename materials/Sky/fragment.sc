@@ -36,6 +36,7 @@ float bayer8(vec2 a) {
 //langit per biome nether (samakan dengan RenderChunk: NB_* , NB_WARPED_AKTIF, dan NBG_FOG_*)
 #define NETHER_BIOME_GAYA 1
 #define NB_WARPED_AKTIF 0
+#define NB_WAJIB_FOG_AWAL_NOL 1  // samakan dengan RenderChunk
 #define NB_WASTES  vec3(0.200, 0.031, 0.031)
 #define NB_CRIMSON vec3(0.200, 0.012, 0.012)
 #define NB_WARPED  vec3(0.102, 0.020, 0.102)
@@ -150,8 +151,9 @@ void main() {
     nbBasalt = nbBasalt / nbSum * nbConf;
     vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
     float nbGB = nbBasalt;
+    float nbGerbang = (NB_WAJIB_FOG_AWAL_NOL == 0) ? 1.0 : step(FogAndDistanceControl.x, 0.00999);
 #if NETHER_BIOME_GAYA
-    nether = nether || ((nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) > 0.7);
+    nether = nether || (((nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang) > 0.7);
 #endif
     bool udw = (FogAndDistanceControl.x < 0.01) && (fclr.r < fclr.g * UDW_RG_MAX) && (fclr.b > fclr.g) && (fclr.r < 0.35);
     if (!(nether)) {
