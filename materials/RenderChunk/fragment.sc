@@ -61,6 +61,7 @@ uniform vec4 FogAndDistanceControl;
 //gaya per biome nether (campuran berbobot dari deteksi biome). 0 = pakai satu gaya nether untuk semua biome
 #define NETHER_BIOME_GAYA 1
 #define NB_WARPED_AKTIF 0    // 1 = Warped Forest ikut dianggap nether. Fog Warped mirip fog End, jadi tes dulu di game (End harus tetap normal)
+#define NB_WAJIB_FOG_AWAL_NOL 1  // 1 = soul/basalt/warped hanya dianggap nether kalau fog start = 0 (ciri nether/End/dalam air; hujan di overworld tidak). Kalau gaya biome tidak muncul di nether, coba 0
 //urutan: W = Nether Wastes, C = Crimson Forest, V = Warped Forest, S = Soul Sand Valley, B = Basalt Deltas
 //coloring: warna dominan dan saturasi (0 = semua senada, 1 = warna asli texture)
 #define NBG_TINT_W vec3(1.35, 0.55, 0.45)
@@ -822,8 +823,9 @@ void main() {
     //bobot gaya (jumlah selalu 1; fog tidak dikenal jatuh ke gaya Wastes)
     vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
     float nbGB = nbBasalt;
+    float nbGerbang = (NB_WAJIB_FOG_AWAL_NOL == 0) ? 1.0 : step(fctl.x, 0.00999);
 #if NETHER_BIOME_GAYA
-    nether = nether || ((nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) > 0.7);
+    nether = nether || (((nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang) > 0.7);
 #endif
     float endF = endFogAmt(fclr);
     bool akhir = endF > 0.01;
@@ -834,7 +836,7 @@ void main() {
 #endif
     float isnether = step(fclr.b, fclr.r) * step(fclr.r, 0.4999) * step(fclr.b, 0.1999) * step(fclr.g, fclr.r * NETHER_G_MAX);
 #if NETHER_BIOME_GAYA
-    isnether = max(isnether, step(0.7, nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)));
+    isnether = max(isnether, step(0.7, (nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang));
 #endif
     float isudw = step(fctl.x, 0.00999) * (akhir ? 0.0 : 1.0);
     float isakhir = endF;
