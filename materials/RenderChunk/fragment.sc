@@ -824,8 +824,11 @@ void main() {
     vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
     float nbGB = nbBasalt;
     float nbGerbang = (NB_WAJIB_FOG_AWAL_NOL == 0) ? 1.0 : step(fctl.x, 0.00999);
+    bool netherLama = nether;
+    float nbNW = netherLama ? 1.0 : 0.0;   // 0..1: seberapa kuat gaya nether diterapkan (halus, tidak langsung berganti)
 #if NETHER_BIOME_GAYA
-    nether = nether || (((nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang) > 0.7);
+    nbNW = netherLama ? 1.0 : smoothstep(0.3, 0.9, (nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang);
+    nether = netherLama || (nbNW > 0.5);
 #endif
     float endF = endFogAmt(fclr);
     bool akhir = endF > 0.01;
@@ -836,7 +839,7 @@ void main() {
 #endif
     float isnether = step(fclr.b, fclr.r) * step(fclr.r, 0.4999) * step(fclr.b, 0.1999) * step(fclr.g, fclr.r * NETHER_G_MAX);
 #if NETHER_BIOME_GAYA
-    isnether = max(isnether, step(0.7, (nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang));
+    isnether = max(isnether, nbNW);
 #endif
     float isudw = step(fctl.x, 0.00999) * (akhir ? 0.0 : 1.0);
     float isakhir = endF;
@@ -1110,7 +1113,8 @@ void main() {
     }
 
     //nether
-    if (nether) {
+    if (nbNW > 0.001) {
+        vec3 nBefore = _finalColor.rgb;
 #if NETHER_GAYA_BARU
 #if NETHER_BIOME_GAYA
         vec3 nTint = nbMix3(NBG_TINT_W, NBG_TINT_C, NBG_TINT_V, NBG_TINT_S, NBG_TINT_B, nbG, nbGB);
@@ -1155,6 +1159,7 @@ void main() {
         vec3 fogn = mix(_finalColor.rgb, fclr.rgb * vec3(1.5, 1.0, 0.0), clamp(lenKs / fctl.z * 1.5, 0.1, 0.2));
         _finalColor.rgb = fogn;
 #endif
+        _finalColor.rgb = mix(nBefore, _finalColor.rgb, nbNW);
     }
 
     //glow
