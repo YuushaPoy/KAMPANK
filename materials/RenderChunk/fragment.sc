@@ -44,6 +44,57 @@ uniform vec4 FogAndDistanceControl;
 #define NETHER_FOG_LATAR_A 0.7           // jarak relatif (0..1 render distance) tempat fog mulai menyatu ke warna latar
 #define NETHER_FOG_PAKAI_KONSTAN 1       // 1 = fog pakai NETHER_FOG_WARNA (cocok dengan langit nether di Sky), 0 = menyatu ke warna fog game
 #define NETHER_FOG_WARNA vec3(0.65, 0.08, 0.05)  // harus sama dengan SKY_NETHER_HORIZON di Sky
+//deteksi biome nether lewat warna fog (fog game berpindah mulus antar biome, jadi dihitung bobot 0..1 per biome)
+#define NB_WASTES  vec3(0.200, 0.031, 0.031)   // Nether Wastes   #330808
+#define NB_CRIMSON vec3(0.200, 0.012, 0.012)   // Crimson Forest  #330303
+#define NB_WARPED  vec3(0.102, 0.020, 0.102)   // Warped Forest   #1A051A
+#define NB_SOUL    vec3(0.106, 0.278, 0.271)   // Soul Sand Valley #1B4745
+#define NB_BASALT  vec3(0.408, 0.373, 0.439)   // Basalt Deltas   #685F70
+#define NB_SIGMA 0.012       // kecil = pemisahan antar biome tegas, besar = transisi lebih halus
+#define NB_CONF_A 0.06       // jarak warna fog ke biome terdekat: di bawah ini = yakin nether
+#define NB_CONF_B 0.15       // di atas ini = bukan nether (tidak mirip biome mana pun)
+#define NB_KONTROL_AKTIF 0   // 1 = tambah syarat fog control: fctl.y harus di antara NB_FOG_END_MIN dan NB_FOG_END_MAX
+#define NB_FOG_END_MIN 0.0
+#define NB_FOG_END_MAX 1.0
+#define NETHER_BIOME_DEBUG 0 // 0=mati, 1=warna biome terdeteksi (oranye=wastes, merah=crimson, ungu=warped, cyan=soul, abu=basalt), 2=keyakinan (putih=yakin), 3=fog control (R=start, G=end)
+
+//gaya per biome nether (campuran berbobot dari deteksi biome). 0 = pakai satu gaya nether untuk semua biome
+#define NETHER_BIOME_GAYA 1
+#define NB_WARPED_AKTIF 0    // 1 = Warped Forest ikut dianggap nether. Fog Warped mirip fog End, jadi tes dulu di game (End harus tetap normal)
+//urutan: W = Nether Wastes, C = Crimson Forest, V = Warped Forest, S = Soul Sand Valley, B = Basalt Deltas
+//coloring: warna dominan dan saturasi (0 = semua senada, 1 = warna asli texture)
+#define NBG_TINT_W vec3(1.35, 0.55, 0.45)
+#define NBG_TINT_C vec3(1.45, 0.42, 0.38)
+#define NBG_TINT_V vec3(0.55, 0.95, 1.30)
+#define NBG_TINT_S vec3(0.50, 0.90, 1.15)
+#define NBG_TINT_B vec3(0.95, 0.90, 1.05)
+#define NBG_SAT_W 0.35
+#define NBG_SAT_C 0.40
+#define NBG_SAT_V 0.45
+#define NBG_SAT_S 0.35
+#define NBG_SAT_B 0.20
+//light: kegelapan area tanpa cahaya blok (1 = tidak digelapkan) dan warna cahaya dari sumber
+#define NBG_GELAP_W 0.35
+#define NBG_GELAP_C 0.35
+#define NBG_GELAP_V 0.40
+#define NBG_GELAP_S 0.22
+#define NBG_GELAP_B 0.30
+#define NBG_CAHAYA_W vec3(1.00, 0.45, 0.15)
+#define NBG_CAHAYA_C vec3(1.00, 0.30, 0.12)
+#define NBG_CAHAYA_V vec3(0.30, 0.85, 0.75)
+#define NBG_CAHAYA_S vec3(0.20, 0.75, 1.00)
+#define NBG_CAHAYA_B vec3(1.00, 0.55, 0.25)
+//fog: warna dan pengali ketebalan (HARUS sama dengan NBG_FOG_* di Sky supaya cakrawala menyatu)
+#define NBG_FOG_W vec3(0.65, 0.08, 0.05)
+#define NBG_FOG_C vec3(0.75, 0.05, 0.06)
+#define NBG_FOG_V vec3(0.10, 0.32, 0.45)
+#define NBG_FOG_S vec3(0.10, 0.45, 0.52)
+#define NBG_FOG_B vec3(0.46, 0.43, 0.50)
+#define NBG_FOGD_W 1.0
+#define NBG_FOGD_C 1.1
+#define NBG_FOGD_V 0.9
+#define NBG_FOGD_S 1.5
+#define NBG_FOGD_B 1.7
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.3            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
@@ -343,6 +394,18 @@ float glowFactor(float lenK, float skyL, float wkS, float malamS) {
 float glowNether(float gf, float lenK, float fogEnd) {
     float fade = 1.0 - smoothstep(NETHER_GLOW_FADE_A, 1.0, lenK / max(fogEnd, 1.0));
     return max(gf, NETHER_GLOW_MIN * fade) * NETHER_GLOW_KUAT;
+}
+
+float nbJarak(vec3 c, vec3 r) {
+    vec3 d = c - r;
+    return dot(d, d);
+}
+
+vec3 nbMix3(vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, vec4 w, float wb) {
+    return a * w.x + b * w.y + c * w.z + d * w.w + e * wb;
+}
+float nbMix1(float a, float b, float c, float d, float e, vec4 w, float wb) {
+    return a * w.x + b * w.y + c * w.z + d * w.w + e * wb;
 }
 
 float hashAwan(vec2 q) {
@@ -731,6 +794,37 @@ void main() {
     float rk = rt.x * rt.y;
     float hujand = rk * rk * (3.0 - 2.0 * rk);
     bool nether = (fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2 && fclr.g < fclr.r * NETHER_G_MAX);
+
+    //biome nether: bobot tiap biome (jumlah = keyakinan nether, 0 kalau bukan nether)
+    vec3 nbC = fclr.rgb;
+    float nbD0 = nbJarak(nbC, NB_WASTES);
+    float nbD1 = nbJarak(nbC, NB_CRIMSON);
+    float nbD2 = nbJarak(nbC, NB_WARPED);
+    float nbD3 = nbJarak(nbC, NB_SOUL);
+    float nbD4 = nbJarak(nbC, NB_BASALT);
+    float nbDmin = min(min(min(nbD0, nbD1), min(nbD2, nbD3)), nbD4);
+    float nbK = 1.0 / (2.0 * NB_SIGMA * NB_SIGMA);
+    float nbWastes = exp(-(nbD0 - nbDmin) * nbK);
+    float nbCrimson = exp(-(nbD1 - nbDmin) * nbK);
+    float nbWarped = exp(-(nbD2 - nbDmin) * nbK);
+    float nbSoul = exp(-(nbD3 - nbDmin) * nbK);
+    float nbBasalt = exp(-(nbD4 - nbDmin) * nbK);
+    float nbSum = nbWastes + nbCrimson + nbWarped + nbSoul + nbBasalt;
+    float nbConf = 1.0 - smoothstep(NB_CONF_A, NB_CONF_B, sqrt(nbDmin));
+#if NB_KONTROL_AKTIF
+    nbConf *= step(NB_FOG_END_MIN, fctl.y) * step(fctl.y, NB_FOG_END_MAX);
+#endif
+    nbWastes = nbWastes / nbSum * nbConf;
+    nbCrimson = nbCrimson / nbSum * nbConf;
+    nbWarped = nbWarped / nbSum * nbConf;
+    nbSoul = nbSoul / nbSum * nbConf;
+    nbBasalt = nbBasalt / nbSum * nbConf;
+    //bobot gaya (jumlah selalu 1; fog tidak dikenal jatuh ke gaya Wastes)
+    vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
+    float nbGB = nbBasalt;
+#if NETHER_BIOME_GAYA
+    nether = nether || ((nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) > 0.7);
+#endif
     float endF = endFogAmt(fclr);
     bool akhir = endF > 0.01;
 #if defined(TRANSPARENT)
@@ -739,6 +833,9 @@ void main() {
     bool udw = (fctl.x < 0.01) && !akhir;
 #endif
     float isnether = step(fclr.b, fclr.r) * step(fclr.r, 0.4999) * step(fclr.b, 0.1999) * step(fclr.g, fclr.r * NETHER_G_MAX);
+#if NETHER_BIOME_GAYA
+    isnether = max(isnether, step(0.7, nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)));
+#endif
     float isudw = step(fctl.x, 0.00999) * (akhir ? 0.0 : 1.0);
     float isakhir = endF;
 
@@ -1013,26 +1110,41 @@ void main() {
     //nether
     if (nether) {
 #if NETHER_GAYA_BARU
+#if NETHER_BIOME_GAYA
+        vec3 nTint = nbMix3(NBG_TINT_W, NBG_TINT_C, NBG_TINT_V, NBG_TINT_S, NBG_TINT_B, nbG, nbGB);
+        float nSat = nbMix1(NBG_SAT_W, NBG_SAT_C, NBG_SAT_V, NBG_SAT_S, NBG_SAT_B, nbG, nbGB);
+        float nGelap = nbMix1(NBG_GELAP_W, NBG_GELAP_C, NBG_GELAP_V, NBG_GELAP_S, NBG_GELAP_B, nbG, nbGB);
+        vec3 nCahaya = nbMix3(NBG_CAHAYA_W, NBG_CAHAYA_C, NBG_CAHAYA_V, NBG_CAHAYA_S, NBG_CAHAYA_B, nbG, nbGB);
+        vec3 nFogWarna = nbMix3(NBG_FOG_W, NBG_FOG_C, NBG_FOG_V, NBG_FOG_S, NBG_FOG_B, nbG, nbGB);
+        float nFogD = nbMix1(NBG_FOGD_W, NBG_FOGD_C, NBG_FOGD_V, NBG_FOGD_S, NBG_FOGD_B, nbG, nbGB);
+#else
+        vec3 nTint = NETHER_TINT;
+        float nSat = NETHER_SATURASI;
+        float nGelap = NETHER_GELAP;
+        vec3 nCahaya = NETHER_CAHAYA_WARNA;
+        vec3 nFogWarna = NETHER_FOG_WARNA;
+        float nFogD = 1.0;
+#endif
         //1) coloring: dominan merah-kecoklatan, saturasi diturunkan supaya semua blok senada
         float nL = dot(_finalColor.rgb, vec3(0.299, 0.587, 0.114));
-        vec3 nCol = mix(vec3_splat(nL) * NETHER_TINT, _finalColor.rgb * NETHER_TINT, NETHER_SATURASI);
+        vec3 nCol = mix(vec3_splat(nL) * nTint, _finalColor.rgb * nTint, nSat);
 
         //2) pencahayaan: area tanpa cahaya blok digelapkan, area terang (lava, glowstone, shroomlight) menonjol dan hangat
         float nLight = smoothstep(NETHER_GELAP_MULAI, NETHER_GELAP_AKHIR, uv1.x);
-        nCol *= mix(NETHER_GELAP, 1.0, nLight);
+        nCol *= mix(nGelap, 1.0, nLight);
         float nPulse = 0.93 + 0.07 * sin(ViewPositionAndTime.w * 2.5 + p.x * 0.6 + p.z * 0.6);
-        nCol += NETHER_CAHAYA_WARNA * pow(uv1.x, NETHER_CAHAYA_POW) * NETHER_CAHAYA_KUAT * nPulse * (1.0 - saturate(nCol));
+        nCol += nCahaya * pow(uv1.x, NETHER_CAHAYA_POW) * NETHER_CAHAYA_KUAT * nPulse * (1.0 - saturate(nCol));
         nCol = Tm(nCol) * NETHER_TERANG;
 
         //3) fog: merah tebal, makin jauh makin menyatu ke warna latar (warna fog game)
         float nDist = lenKs / max(fctl.z, 1.0);
         vec3 nFogDekat = clamp(fclr.rgb * NETHER_FOG_PENGALI, 0.0, 1.0);
 #if NETHER_FOG_PAKAI_KONSTAN
-        vec3 nFogCol = NETHER_FOG_WARNA;
+        vec3 nFogCol = nFogWarna;
 #else
         vec3 nFogCol = mix(nFogDekat, fclr.rgb, smoothstep(NETHER_FOG_LATAR_A, 1.0, nDist));
 #endif
-        float nFog = (1.0 - exp(-lenKs * NETHER_FOG_DENSITAS)) * NETHER_FOG_MAX;
+        float nFog = (1.0 - exp(-lenKs * NETHER_FOG_DENSITAS * nFogD)) * NETHER_FOG_MAX;
         _finalColor.rgb = mix(nCol, nFogCol, saturate(nFog));
 #else
         _finalColor.rgb *= vec3(1.5, 0.9, 0.0) * (1.0 - sored);
@@ -1536,6 +1648,13 @@ void main() {
         float dbgT = ViewPositionAndTime.w / 1200.0;
         _finalColor.rgb = (SUN_DEBUG > 4.5) ? vec3(fract(dbgT), mod(floor(dbgT), 8.0) / 7.0, fract(ViewPositionAndTime.w / 60.0)) : ((SUN_DEBUG > 3.5) ? vec3(duskW, duskWarm, duskWk) : ((SUN_DEBUG > 2.5) ? vec3_splat(FogColor.a) : FogColor.rgb));
     }
+
+#if NETHER_BIOME_DEBUG
+    {
+        vec3 nbWarna = nbWastes * vec3(1.0, 0.5, 0.1) + nbCrimson * vec3(1.0, 0.0, 0.0) + nbWarped * vec3(0.5, 0.0, 1.0) + nbSoul * vec3(0.0, 1.0, 1.0) + nbBasalt * vec3(0.8, 0.8, 0.8);
+        _finalColor.rgb = (NETHER_BIOME_DEBUG == 3) ? vec3(fctl.x, fctl.y, 0.0) : ((NETHER_BIOME_DEBUG == 2) ? vec3_splat(nbConf) : nbWarna);
+    }
+#endif
 
 #if defined(OPAQUE)
     _finalColor.a = 1.0;
