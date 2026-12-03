@@ -47,7 +47,7 @@ uniform vec4 FogAndDistanceControl;
 //deteksi biome nether lewat warna fog (fog game berpindah mulus antar biome, jadi dihitung bobot 0..1 per biome)
 #define NB_WASTES  vec3(0.200, 0.031, 0.031)   // Nether Wastes   #330808
 #define NB_CRIMSON vec3(0.200, 0.012, 0.012)   // Crimson Forest  #330303
-#define NB_WARPED  vec3(0.102, 0.020, 0.102)   // Warped Forest   #1A051A
+#define NB_WARPED  vec3(0.100, 0.016, 0.096)   // Warped Forest   (diukur dari screenshot, latar asli game)
 #define NB_SOUL    vec3(0.106, 0.278, 0.271)   // Soul Sand Valley #1B4745
 #define NB_BASALT  vec3(0.408, 0.373, 0.439)   // Basalt Deltas   #685F70
 #define NB_SIGMA 0.012       // kecil = pemisahan antar biome tegas, besar = transisi lebih halus
@@ -67,15 +67,15 @@ uniform vec4 FogAndDistanceControl;
 //urutan: W = Nether Wastes, C = Crimson Forest, V = Warped Forest, S = Soul Sand Valley, B = Basalt Deltas
 //coloring: warna dominan dan saturasi (0 = semua senada, 1 = warna asli texture)
 #define NBG_TINT_W vec3(1.35, 0.55, 0.45)
-#define NBG_TINT_C vec3(1.45, 0.42, 0.38)
-#define NBG_TINT_V vec3(0.55, 0.95, 1.30)
-#define NBG_TINT_S vec3(0.50, 0.90, 1.15)
-#define NBG_TINT_B vec3(0.95, 0.90, 1.05)
+#define NBG_TINT_C vec3(1.28, 0.58, 0.52)
+#define NBG_TINT_V vec3(0.78, 1.00, 1.08)
+#define NBG_TINT_S vec3(0.72, 0.96, 1.08)
+#define NBG_TINT_B vec3(0.98, 0.95, 1.02)
 #define NBG_SAT_W 0.35
-#define NBG_SAT_C 0.40
-#define NBG_SAT_V 0.55
-#define NBG_SAT_S 0.50
-#define NBG_SAT_B 0.20
+#define NBG_SAT_C 0.55
+#define NBG_SAT_V 0.72
+#define NBG_SAT_S 0.66
+#define NBG_SAT_B 0.50
 //light: kegelapan area tanpa cahaya blok (1 = tidak digelapkan) dan warna cahaya dari sumber
 #define NBG_GELAP_W 0.35
 #define NBG_GELAP_C 0.35
@@ -96,14 +96,15 @@ uniform vec4 FogAndDistanceControl;
 //fog: warna dan pengali ketebalan (HARUS sama dengan NBG_FOG_* di Sky supaya cakrawala menyatu)
 #define NBG_FOG_W vec3(0.65, 0.08, 0.05)
 #define NBG_FOG_C vec3(0.75, 0.05, 0.06)
-#define NBG_FOG_V vec3(0.08, 0.26, 0.38)
+#define NBG_FOG_V vec3(0.14, 0.07, 0.22)
 #define NBG_FOG_S vec3(0.07, 0.33, 0.40)
 #define NBG_FOG_B vec3(0.30, 0.28, 0.33)
 #define NBG_FOGD_W 1.0
-#define NBG_FOGD_C 1.1
-#define NBG_FOGD_V 0.9
-#define NBG_FOGD_S 1.2
-#define NBG_FOGD_B 1.4
+#define NBG_FOG_ASLI 0.85    // 0 = fog pakai warna konstan biome (NBG_FOG_*), 1 = fog pakai warna fog asli game (paling natural, menyatu dengan latar)
+#define NBG_FOGD_C 0.85
+#define NBG_FOGD_V 0.70
+#define NBG_FOGD_S 0.90
+#define NBG_FOGD_B 1.00
 #define SPEC_SUN_AKTIF 1            // 0 = matikan
 #define SPEC_SUN_KUAT 0.3            // terang/opasitas pantulan matahari (makin kecil makin transparan)
 #define SPEC_SUN_TEX 0              // 1 = bentuk dari texture sun.png (tertanam di kode), 0 = bentuk polos (belah ketupat)
@@ -1159,7 +1160,10 @@ void main() {
         //3) fog: merah tebal, makin jauh makin menyatu ke warna latar (warna fog game)
         float nDist = lenKs / max(fctl.z, 1.0);
         vec3 nFogDekat = clamp(fclr.rgb * NETHER_FOG_PENGALI, 0.0, 1.0);
-#if NETHER_FOG_PAKAI_KONSTAN
+#if NETHER_BIOME_GAYA
+        vec3 nFogAsli = mix(nFogDekat, fclr.rgb, smoothstep(NETHER_FOG_LATAR_A, 1.0, nDist));
+        vec3 nFogCol = mix(nFogWarna, nFogAsli, NBG_FOG_ASLI);
+#elif NETHER_FOG_PAKAI_KONSTAN
         vec3 nFogCol = nFogWarna;
 #else
         vec3 nFogCol = mix(nFogDekat, fclr.rgb, smoothstep(NETHER_FOG_LATAR_A, 1.0, nDist));
