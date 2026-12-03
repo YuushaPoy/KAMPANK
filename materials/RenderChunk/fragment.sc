@@ -35,7 +35,7 @@ uniform vec4 FogAndDistanceControl;
 #define NETHER_GELAP_MULAI 0.15          // uv cahaya blok di bawah ini = paling gelap
 #define NETHER_GELAP_AKHIR 0.75          // di atas ini = tidak digelapkan
 #define NETHER_CAHAYA_WARNA vec3(1.0, 0.45, 0.15)
-#define NETHER_CAHAYA_POW 3.0            // makin besar, cahaya makin terpusat dekat sumber
+#define NETHER_CAHAYA_POW 7.0            // makin besar, cahaya makin terpusat dekat sumber
 #define NETHER_CAHAYA_KUAT 0.9           // terang cahaya hangat dari sumber
 #define NETHER_TERANG 1.05               // terang keseluruhan
 #define NETHER_FOG_PENGALI vec3(2.6, 1.8, 1.8)  // fog dekat = warna fog game x ini (supaya lebih terang dan merah)
@@ -61,6 +61,7 @@ uniform vec4 FogAndDistanceControl;
 //gaya per biome nether (campuran berbobot dari deteksi biome). 0 = pakai satu gaya nether untuk semua biome
 #define NETHER_BIOME_GAYA 1
 #define NB_WARPED_AKTIF 0    // 1 = Warped Forest ikut dianggap nether. Fog Warped mirip fog End, jadi tes dulu di game (End harus tetap normal)
+#define NB_SUMBER_ASLI 0.6   // 0..1: sumber cahaya (lava, glowstone, shroomlight) mempertahankan warna aslinya, tidak diwarnai tint biome (0 = ikut diwarnai)
 #define NETHER_LONGGAR 1      // 1 = fog kemerahan yang sedikit di luar batas NETHER_G_MAX tetap dianggap nether, asal fog start = 0 (nether/End/dalam air, bukan overworld)
 #define NETHER_LONGGAR_G 0.6  // batas hijau/merah untuk mode longgar (NETHER_G_MAX = 0.4 untuk mode ketat)
 #define NB_WAJIB_FOG_AWAL_NOL 1  // 1 = soul/basalt/warped hanya dianggap nether kalau fog start = 0 (ciri nether/End/dalam air; hujan di overworld tidak). Kalau gaya biome tidak muncul di nether, coba 0
@@ -88,11 +89,11 @@ uniform vec4 FogAndDistanceControl;
 #define NBG_CAHAYA_S vec3(0.12, 0.50, 0.72)
 #define NBG_CAHAYA_B vec3(1.00, 0.55, 0.25)
 //terang akhir per biome (1.0 = sama dengan NETHER_TERANG). Turunkan kalau biome terasa over bright, naikkan kalau terlalu gelap
-#define NBG_TERANG_W 1.00
-#define NBG_TERANG_C 1.00
-#define NBG_TERANG_V 0.72
-#define NBG_TERANG_S 0.78
-#define NBG_TERANG_B 0.78
+#define NBG_TERANG_W 1.08
+#define NBG_TERANG_C 1.08
+#define NBG_TERANG_V 0.84
+#define NBG_TERANG_S 0.88
+#define NBG_TERANG_B 0.88
 //fog: warna dan pengali ketebalan (HARUS sama dengan NBG_FOG_* di Sky supaya cakrawala menyatu)
 #define NBG_FOG_W vec3(0.65, 0.08, 0.05)
 #define NBG_FOG_C vec3(0.75, 0.05, 0.06)
@@ -1154,11 +1155,12 @@ void main() {
         //1) coloring: dominan merah-kecoklatan, saturasi diturunkan supaya semua blok senada
         float nL = dot(_finalColor.rgb, vec3(0.299, 0.587, 0.114));
         vec3 nCol = mix(vec3_splat(nL) * nTint, _finalColor.rgb * nTint, nSat);
+        nCol = mix(nCol, _finalColor.rgb, smoothstep(0.8, 1.0, uv1.x) * NB_SUMBER_ASLI);
 
         //2) pencahayaan: area tanpa cahaya blok digelapkan, area terang (lava, glowstone, shroomlight) menonjol dan hangat
         float nLight = smoothstep(NETHER_GELAP_MULAI, NETHER_GELAP_AKHIR, uv1.x);
         nCol *= mix(nGelap, 1.0, nLight);
-        float nPulse = 0.93 + 0.07 * sin(ViewPositionAndTime.w * 2.5 + p.x * 0.6 + p.z * 0.6);
+        float nPulse = 0.93 + 0.07 * sin(ViewPositionAndTime.w * 2.5 + wp.x * 0.6 + wp.z * 0.6);
         nCol += nCahaya * pow(uv1.x, NETHER_CAHAYA_POW) * NETHER_CAHAYA_KUAT * nPulse * (1.0 - saturate(nCol));
         nCol = Tm(nCol) * NETHER_TERANG * nTerang;
 
