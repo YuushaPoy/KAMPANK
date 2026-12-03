@@ -96,11 +96,16 @@ uniform vec4 FogAndDistanceControl;
 //fog: warna dan pengali ketebalan (HARUS sama dengan NBG_FOG_* di Sky supaya cakrawala menyatu)
 #define NBG_FOG_W vec3(0.65, 0.08, 0.05)
 #define NBG_FOG_C vec3(0.75, 0.05, 0.06)
-#define NBG_FOG_V vec3(0.14, 0.07, 0.22)
-#define NBG_FOG_S vec3(0.07, 0.33, 0.40)
-#define NBG_FOG_B vec3(0.30, 0.28, 0.33)
+#define NBG_FOG_V vec3(0.06, 0.07, 0.13)
+#define NBG_FOG_S vec3(0.05, 0.17, 0.21)
+#define NBG_FOG_B vec3(0.20, 0.19, 0.23)
 #define NBG_FOGD_W 1.0
-#define NBG_FOG_ASLI 0.85    // 0 = fog pakai warna konstan biome (NBG_FOG_*), 1 = fog pakai warna fog asli game (paling natural, menyatu dengan latar)
+//seberapa jauh fog menyatu ke warna latar asli game di kejauhan (0 = tetap warna konstan biome seperti sebelumnya, 1 = penuh)
+#define NBG_FARBLEND_W 0.0
+#define NBG_FARBLEND_C 0.0
+#define NBG_FARBLEND_V 1.0
+#define NBG_FARBLEND_S 1.0
+#define NBG_FARBLEND_B 1.0
 #define NBG_FOGD_C 0.85
 #define NBG_FOGD_V 0.70
 #define NBG_FOGD_S 0.90
@@ -1161,8 +1166,8 @@ void main() {
         float nDist = lenKs / max(fctl.z, 1.0);
         vec3 nFogDekat = clamp(fclr.rgb * NETHER_FOG_PENGALI, 0.0, 1.0);
 #if NETHER_BIOME_GAYA
-        vec3 nFogAsli = mix(nFogDekat, fclr.rgb, smoothstep(NETHER_FOG_LATAR_A, 1.0, nDist));
-        vec3 nFogCol = mix(nFogWarna, nFogAsli, NBG_FOG_ASLI);
+        float nFarK = nbMix1(NBG_FARBLEND_W, NBG_FARBLEND_C, NBG_FARBLEND_V, NBG_FARBLEND_S, NBG_FARBLEND_B, nbG, nbGB);
+        vec3 nFogCol = mix(nFogWarna, fclr.rgb, smoothstep(NETHER_FOG_LATAR_A, 1.0, nDist) * nFarK);
 #elif NETHER_FOG_PAKAI_KONSTAN
         vec3 nFogCol = nFogWarna;
 #else
