@@ -56,11 +56,13 @@ uniform vec4 FogAndDistanceControl;
 #define NB_KONTROL_AKTIF 0   // 1 = tambah syarat fog control: fctl.y harus di antara NB_FOG_END_MIN dan NB_FOG_END_MAX
 #define NB_FOG_END_MIN 0.0
 #define NB_FOG_END_MAX 1.0
-#define NETHER_BIOME_DEBUG 0 // 0=mati, 1=warna biome terdeteksi (oranye=wastes, merah=crimson, ungu=warped, cyan=soul, abu=basalt), 2=keyakinan (putih=yakin), 3=fog control (R=start, G=end)
+#define NETHER_BIOME_DEBUG 0 // 0=mati, 1=warna biome terdeteksi (oranye=wastes, merah=crimson, ungu=warped, cyan=soul, abu=basalt), 2=keyakinan (putih=yakin), 3=fog control (R=start, G=end), 4=warna fog persis seperti dibaca shader, 5=status (R=deteksi lama nether, G=deteksi baru, B=keyakinan)
 
 //gaya per biome nether (campuran berbobot dari deteksi biome). 0 = pakai satu gaya nether untuk semua biome
 #define NETHER_BIOME_GAYA 1
 #define NB_WARPED_AKTIF 0    // 1 = Warped Forest ikut dianggap nether. Fog Warped mirip fog End, jadi tes dulu di game (End harus tetap normal)
+#define NETHER_LONGGAR 1      // 1 = fog kemerahan yang sedikit di luar batas NETHER_G_MAX tetap dianggap nether, asal fog start = 0 (nether/End/dalam air, bukan overworld)
+#define NETHER_LONGGAR_G 0.6  // batas hijau/merah untuk mode longgar (NETHER_G_MAX = 0.4 untuk mode ketat)
 #define NB_WAJIB_FOG_AWAL_NOL 1  // 1 = soul/basalt/warped hanya dianggap nether kalau fog start = 0 (ciri nether/End/dalam air; hujan di overworld tidak). Kalau gaya biome tidak muncul di nether, coba 0
 //urutan: W = Nether Wastes, C = Crimson Forest, V = Warped Forest, S = Soul Sand Valley, B = Basalt Deltas
 //coloring: warna dominan dan saturasi (0 = semua senada, 1 = warna asli texture)
@@ -831,6 +833,10 @@ void main() {
     float nbGB = nbBasalt;
     float nbGerbang = (NB_WAJIB_FOG_AWAL_NOL == 0) ? 1.0 : step(fctl.x, 0.00999);
     bool netherLama = nether;
+#if NETHER_LONGGAR
+    netherLama = netherLama || ((fctl.x < 0.01) && fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2 && fclr.g < fclr.r * NETHER_LONGGAR_G);
+    nether = netherLama;
+#endif
     float nbNW = netherLama ? 1.0 : 0.0;   // 0..1: seberapa kuat gaya nether diterapkan (halus, tidak langsung berganti)
 #if NETHER_BIOME_GAYA
     nbNW = netherLama ? 1.0 : smoothstep(0.3, 0.9, (nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang);
@@ -1667,7 +1673,12 @@ void main() {
 #if NETHER_BIOME_DEBUG
     {
         vec3 nbWarna = nbWastes * vec3(1.0, 0.5, 0.1) + nbCrimson * vec3(1.0, 0.0, 0.0) + nbWarped * vec3(0.5, 0.0, 1.0) + nbSoul * vec3(0.0, 1.0, 1.0) + nbBasalt * vec3(0.8, 0.8, 0.8);
-        _finalColor.rgb = (NETHER_BIOME_DEBUG == 3) ? vec3(fctl.x, fctl.y, 0.0) : ((NETHER_BIOME_DEBUG == 2) ? vec3_splat(nbConf) : nbWarna);
+        vec3 nbDbg = nbWarna;
+        if (NETHER_BIOME_DEBUG == 2) nbDbg = vec3_splat(nbConf);
+        if (NETHER_BIOME_DEBUG == 3) nbDbg = vec3(fctl.x, fctl.y, 0.0);
+        if (NETHER_BIOME_DEBUG == 4) nbDbg = fclr.rgb;
+        if (NETHER_BIOME_DEBUG == 5) nbDbg = vec3(netherLama ? 1.0 : 0.0, nbNW, nbConf);
+        _finalColor.rgb = nbDbg;
     }
 #endif
 
