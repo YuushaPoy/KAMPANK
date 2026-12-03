@@ -33,8 +33,40 @@ float bayer8(vec2 a) {
 #define SKY_NETHER_TINGGI 0.8                       // seberapa cepat warna beralih ke puncak (makin besar = gradasi makin lambat)
 #define SKY_NETHER_ASAP 0.12                        // asap/kabut tipis bergerak (0 = mati)
 
+//langit per biome nether (samakan dengan RenderChunk: NB_* , NB_WARPED_AKTIF, dan NBG_FOG_*)
+#define NETHER_BIOME_GAYA 1
+#define NB_WARPED_AKTIF 0
+#define NB_WASTES  vec3(0.200, 0.031, 0.031)
+#define NB_CRIMSON vec3(0.200, 0.012, 0.012)
+#define NB_WARPED  vec3(0.102, 0.020, 0.102)
+#define NB_SOUL    vec3(0.106, 0.278, 0.271)
+#define NB_BASALT  vec3(0.408, 0.373, 0.439)
+#define NB_SIGMA 0.012
+#define NB_CONF_A 0.06
+#define NB_CONF_B 0.15
+//cakrawala = warna fog biome (harus sama dengan NBG_FOG_* di RenderChunk), puncak langit = lebih gelap
+#define NBG_FOG_W vec3(0.65, 0.08, 0.05)
+#define NBG_FOG_C vec3(0.75, 0.05, 0.06)
+#define NBG_FOG_V vec3(0.10, 0.32, 0.45)
+#define NBG_FOG_S vec3(0.10, 0.45, 0.52)
+#define NBG_FOG_B vec3(0.46, 0.43, 0.50)
+#define NBG_ZENITH_W vec3(0.28, 0.03, 0.03)
+#define NBG_ZENITH_C vec3(0.30, 0.02, 0.04)
+#define NBG_ZENITH_V vec3(0.03, 0.11, 0.20)
+#define NBG_ZENITH_S vec3(0.03, 0.16, 0.20)
+#define NBG_ZENITH_B vec3(0.17, 0.16, 0.21)
+
 #define AWAN_BAYER 1
 #define AWAN_DITHER 0.02
+
+float nbJarak(vec3 c, vec3 r) {
+    vec3 d = c - r;
+    return dot(d, d);
+}
+
+vec3 nbMix3(vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, vec4 w, float wb) {
+    return a * w.x + b * w.y + c * w.z + d * w.w + e * wb;
+}
 
 void main() {
     vec4 diffuse = v_color0;
@@ -95,6 +127,32 @@ void main() {
 
     //underwater
     bool nether = (fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2 && fclr.g < fclr.r * NETHER_G_MAX);
+
+    //biome nether dari warna fog (sama dengan RenderChunk)
+    float nbD0 = nbJarak(fclr.rgb, NB_WASTES);
+    float nbD1 = nbJarak(fclr.rgb, NB_CRIMSON);
+    float nbD2 = nbJarak(fclr.rgb, NB_WARPED);
+    float nbD3 = nbJarak(fclr.rgb, NB_SOUL);
+    float nbD4 = nbJarak(fclr.rgb, NB_BASALT);
+    float nbDmin = min(min(min(nbD0, nbD1), min(nbD2, nbD3)), nbD4);
+    float nbK = 1.0 / (2.0 * NB_SIGMA * NB_SIGMA);
+    float nbWastes = exp(-(nbD0 - nbDmin) * nbK);
+    float nbCrimson = exp(-(nbD1 - nbDmin) * nbK);
+    float nbWarped = exp(-(nbD2 - nbDmin) * nbK);
+    float nbSoul = exp(-(nbD3 - nbDmin) * nbK);
+    float nbBasalt = exp(-(nbD4 - nbDmin) * nbK);
+    float nbSum = nbWastes + nbCrimson + nbWarped + nbSoul + nbBasalt;
+    float nbConf = 1.0 - smoothstep(NB_CONF_A, NB_CONF_B, sqrt(nbDmin));
+    nbWastes = nbWastes / nbSum * nbConf;
+    nbCrimson = nbCrimson / nbSum * nbConf;
+    nbWarped = nbWarped / nbSum * nbConf;
+    nbSoul = nbSoul / nbSum * nbConf;
+    nbBasalt = nbBasalt / nbSum * nbConf;
+    vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
+    float nbGB = nbBasalt;
+#if NETHER_BIOME_GAYA
+    nether = nether || ((nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) > 0.7);
+#endif
     bool udw = (FogAndDistanceControl.x < 0.01) && (fclr.r < fclr.g * UDW_RG_MAX) && (fclr.b > fclr.g) && (fclr.r < 0.35);
     if (!(nether)) {
         if (udw) {
@@ -109,7 +167,14 @@ void main() {
 #if SKY_NETHER_AKTIF
     if (nether) {
         float nT = smoothstep(0.0, SKY_NETHER_TINGGI, d.y);
-        vec3 nSky = mix(SKY_NETHER_HORIZON, SKY_NETHER_ZENITH, nT);
+#if NETHER_BIOME_GAYA
+        vec3 nHor = nbMix3(NBG_FOG_W, NBG_FOG_C, NBG_FOG_V, NBG_FOG_S, NBG_FOG_B, nbG, nbGB);
+        vec3 nZen = nbMix3(NBG_ZENITH_W, NBG_ZENITH_C, NBG_ZENITH_V, NBG_ZENITH_S, NBG_ZENITH_B, nbG, nbGB);
+#else
+        vec3 nHor = SKY_NETHER_HORIZON;
+        vec3 nZen = SKY_NETHER_ZENITH;
+#endif
+        vec3 nSky = mix(nHor, nZen, nT);
         vec2 nb = d.xz / max(d.y + 0.35, 0.1);
         vec2 ni = floor(nb * 2.2 + vec2(waktu * 0.03, waktu * 0.02));
         vec2 nf = fract(nb * 2.2 + vec2(waktu * 0.03, waktu * 0.02));
