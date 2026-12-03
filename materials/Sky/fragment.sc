@@ -36,6 +36,9 @@ float bayer8(vec2 a) {
 //langit per biome nether (samakan dengan RenderChunk: NB_* , NB_WARPED_AKTIF, dan NBG_FOG_*)
 #define NETHER_BIOME_GAYA 1
 #define NB_WARPED_AKTIF 0
+#define SKY_NB_SOUL 1        // langit Soul Sand Valley (teal, aman dari overworld)
+#define SKY_NB_BASALT 0      // langit Basalt Deltas: di pass Sky warnanya sama dengan hujan overworld, jadi mati dulu
+#define SKY_NB_DEBUG 0       // 1 = layar langit jadi: R = fog start, G = fog end, B = keyakinan biome (untuk cek nilai di nether dan hujan)
 #define NB_WAJIB_FOG_AWAL_NOL 1  // samakan dengan RenderChunk
 #define NB_WASTES  vec3(0.200, 0.031, 0.031)
 #define NB_CRIMSON vec3(0.200, 0.012, 0.012)
@@ -152,8 +155,12 @@ void main() {
     vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
     float nbGB = nbBasalt;
     float nbGerbang = (NB_WAJIB_FOG_AWAL_NOL == 0) ? 1.0 : step(FogAndDistanceControl.x, 0.00999);
+    bool netherLama = nether;
+    float nbNW = netherLama ? 1.0 : 0.0;
 #if NETHER_BIOME_GAYA
-    nether = nether || (((nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang) > 0.7);
+    float nbExt = nbSoul * float(SKY_NB_SOUL) + nbBasalt * float(SKY_NB_BASALT) + nbWarped * float(NB_WARPED_AKTIF);
+    nbNW = netherLama ? 1.0 : smoothstep(0.3, 0.9, nbExt * nbGerbang);
+    nether = netherLama || (nbNW > 0.5);
 #endif
     bool udw = (FogAndDistanceControl.x < 0.01) && (fclr.r < fclr.g * UDW_RG_MAX) && (fclr.b > fclr.g) && (fclr.r < 0.35);
     if (!(nether)) {
@@ -167,7 +174,7 @@ void main() {
     }
 
 #if SKY_NETHER_AKTIF
-    if (nether) {
+    if (nbNW > 0.001) {
         float nT = smoothstep(0.0, SKY_NETHER_TINGGI, d.y);
 #if NETHER_BIOME_GAYA
         vec3 nHor = nbMix3(NBG_FOG_W, NBG_FOG_C, NBG_FOG_V, NBG_FOG_S, NBG_FOG_B, nbG, nbGB);
@@ -183,8 +190,11 @@ void main() {
         nf = nf * nf * (3.0 - 2.0 * nf);
         float nn = mix(mix(hash(ni), hash(ni + vec2(1.0, 0.0)), nf.x), mix(hash(ni + vec2(0.0, 1.0)), hash(ni + vec2(1.0, 1.0)), nf.x), nf.y);
         nSky *= 1.0 + (nn - 0.5) * SKY_NETHER_ASAP * 2.0 * nT;
-        diffuse.rgb = nSky;
+        diffuse.rgb = mix(diffuse.rgb, nSky, nbNW);
     }
+#endif
+#if SKY_NB_DEBUG
+    diffuse.rgb = vec3(FogAndDistanceControl.x, FogAndDistanceControl.y, nbConf);
 #endif
 #endif
 
