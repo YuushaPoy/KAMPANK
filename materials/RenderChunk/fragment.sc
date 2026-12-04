@@ -50,7 +50,8 @@ uniform vec4 FogAndDistanceControl;
 #define NB_WARPED  vec3(0.100, 0.016, 0.096)   // Warped Forest   (diukur dari screenshot, latar asli game)
 #define NB_SOUL    vec3(0.106, 0.278, 0.271)   // Soul Sand Valley #1B4745
 #define NB_BASALT  vec3(0.408, 0.373, 0.439)   // Basalt Deltas   #685F70
-#define NB_SIGMA 0.012       // kecil = pemisahan antar biome tegas, besar = transisi lebih halus
+#define NB_SIGMA 0.012
+#define NB_EPS 0.0005        // pembobotan biome = 1 / (jarak warna^2 + NB_EPS). Makin kecil = makin tegas di tengah biome, makin besar = transisi makin lebar
 #define NB_CONF_A 0.06       // jarak warna fog ke biome terdekat: di bawah ini = yakin nether
 #define NB_CONF_B 0.15       // di atas ini = bukan nether (tidak mirip biome mana pun)
 #define NB_KONTROL_AKTIF 0   // 1 = tambah syarat fog control: fctl.y harus di antara NB_FOG_END_MIN dan NB_FOG_END_MAX
@@ -819,12 +820,11 @@ void main() {
     float nbD3 = nbJarak(nbC, NB_SOUL);
     float nbD4 = nbJarak(nbC, NB_BASALT);
     float nbDmin = min(min(min(nbD0, nbD1), min(nbD2, nbD3)), nbD4);
-    float nbK = 1.0 / (2.0 * NB_SIGMA * NB_SIGMA);
-    float nbWastes = exp(-(nbD0 - nbDmin) * nbK);
-    float nbCrimson = exp(-(nbD1 - nbDmin) * nbK);
-    float nbWarped = exp(-(nbD2 - nbDmin) * nbK);
-    float nbSoul = exp(-(nbD3 - nbDmin) * nbK);
-    float nbBasalt = exp(-(nbD4 - nbDmin) * nbK);
+    float nbWastes = 1.0 / (nbD0 + NB_EPS);
+    float nbCrimson = 1.0 / (nbD1 + NB_EPS);
+    float nbWarped = 1.0 / (nbD2 + NB_EPS);
+    float nbSoul = 1.0 / (nbD3 + NB_EPS);
+    float nbBasalt = 1.0 / (nbD4 + NB_EPS);
     float nbSum = nbWastes + nbCrimson + nbWarped + nbSoul + nbBasalt;
     float nbConf = 1.0 - smoothstep(NB_CONF_A, NB_CONF_B, sqrt(nbDmin));
 #if NB_KONTROL_AKTIF
@@ -839,16 +839,20 @@ void main() {
     vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
     float nbGB = nbBasalt;
     float nbGerbang = (NB_WAJIB_FOG_AWAL_NOL == 0) ? 1.0 : step(fctl.x, 0.00999);
-    bool netherLama = nether;
+    //keyakinan nether dari deteksi lama, versi halus (tidak ada lompatan di batas ambang)
+    float nbLimG = NETHER_G_MAX;
 #if NETHER_LONGGAR
-    netherLama = netherLama || ((fctl.x < 0.01) && fclr.r > fclr.b && fclr.r < 0.5 && fclr.b < 0.2 && fclr.g < fclr.r * NETHER_LONGGAR_G);
-    nether = netherLama;
+    nbLimG = mix(NETHER_G_MAX, NETHER_LONGGAR_G, step(fctl.x, 0.00999));
 #endif
-    float nbNW = netherLama ? 1.0 : 0.0;   // 0..1: seberapa kuat gaya nether diterapkan (halus, tidak langsung berganti)
+    float nbLamaSoft = (1.0 - smoothstep(nbLimG * 0.85, nbLimG * 1.15, fclr.g / max(fclr.r, 0.0001)))
+        * smoothstep(0.0, 0.02, fclr.r - fclr.b)
+        * (1.0 - smoothstep(0.46, 0.5, fclr.r))
+        * (1.0 - smoothstep(0.17, 0.2, fclr.b));
+    float nbNW = nbLamaSoft;   // 0..1: seberapa kuat gaya nether diterapkan (halus, naik turun mengikuti warna fog)
 #if NETHER_BIOME_GAYA
-    nbNW = netherLama ? 1.0 : smoothstep(0.3, 0.9, (nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang);
-    nether = netherLama || (nbNW > 0.5);
+    nbNW = max(nbNW, smoothstep(0.3, 0.9, (nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang));
 #endif
+    nether = nbNW > 0.5;
     float endF = endFogAmt(fclr);
     bool akhir = endF > 0.01;
 #if defined(TRANSPARENT)
@@ -856,10 +860,7 @@ void main() {
 #else
     bool udw = (fctl.x < 0.01) && !akhir;
 #endif
-    float isnether = step(fclr.b, fclr.r) * step(fclr.r, 0.4999) * step(fclr.b, 0.1999) * step(fclr.g, fclr.r * NETHER_G_MAX);
-#if NETHER_BIOME_GAYA
-    isnether = max(isnether, nbNW);
-#endif
+    float isnether = nbNW;
     float isudw = step(fctl.x, 0.00999) * (akhir ? 0.0 : 1.0);
     float isakhir = endF;
 
@@ -1195,9 +1196,7 @@ void main() {
         }
         if (oreGlow > 0.0) {
             float gf = glowFactor(lenKs, uv1.y, wk, malamd);
-            if (nether) {
-                gf = glowNether(gf, lenKs, FogAndDistanceControl.z);
-            }
+            gf = mix(gf, glowNether(gf, lenKs, FogAndDistanceControl.z), nbNW);
             _finalColor.rgb = mix(_finalColor.rgb, oreTex.rgb * GLOW_DASAR, saturate(oreGlow * gf * GLOW_TETAP));
             _finalColor.rgb += glowBloom(oreTex.rgb * oreGlow * GLOW_INTENSITY * gf);
         }
@@ -1368,9 +1367,7 @@ void main() {
         float oreGlow = oreGlowCode(oreTex.w);
         if (oreGlow > 0.0) {
             float gf = glowFactor(lenKs, uv1.y, wk, malamd);
-            if (nether) {
-                gf = glowNether(gf, lenKs, FogAndDistanceControl.z);
-            }
+            gf = mix(gf, glowNether(gf, lenKs, FogAndDistanceControl.z), nbNW);
             _finalColor.rgb = mix(_finalColor.rgb, oreTex.rgb * GLOW_DASAR, saturate(oreGlow * gf * GLOW_TETAP));
             _finalColor.rgb += glowBloom(oreTex.rgb * oreGlow * GLOW_INTENSITY * gf);
         }
@@ -1627,9 +1624,7 @@ void main() {
         }
         if (oreGlow > 0.0) {
             float gf = glowFactor(lenKs, uv1.y, wk, malamd);
-            if (nether) {
-                gf = glowNether(gf, lenKs, FogAndDistanceControl.z);
-            }
+            gf = mix(gf, glowNether(gf, lenKs, FogAndDistanceControl.z), nbNW);
             _finalColor.rgb = mix(_finalColor.rgb, oreTex.rgb * GLOW_DASAR, saturate(oreGlow * gf * GLOW_TETAP));
             _finalColor.rgb += glowBloom(oreTex.rgb * oreGlow * GLOW_INTENSITY * gf);
         }
@@ -1688,7 +1683,7 @@ void main() {
         if (NETHER_BIOME_DEBUG == 2) nbDbg = vec3_splat(nbConf);
         if (NETHER_BIOME_DEBUG == 3) nbDbg = vec3(fctl.x, fctl.y, 0.0);
         if (NETHER_BIOME_DEBUG == 4) nbDbg = fclr.rgb;
-        if (NETHER_BIOME_DEBUG == 5) nbDbg = vec3(netherLama ? 1.0 : 0.0, nbNW, nbConf);
+        if (NETHER_BIOME_DEBUG == 5) nbDbg = vec3(nbLamaSoft, nbNW, nbConf);
         _finalColor.rgb = nbDbg;
     }
 #endif
