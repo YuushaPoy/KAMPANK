@@ -35,7 +35,7 @@ float bayer8(vec2 a) {
 
 //langit per biome nether (samakan dengan RenderChunk: NB_* , NB_WARPED_AKTIF, dan NBG_FOG_*)
 #define NETHER_BIOME_GAYA 1
-#define NB_WARPED_AKTIF 0
+#define NB_WARPED_AKTIF 1
 #define SKY_NB_SOUL 1        // langit Soul Sand Valley (teal, aman dari overworld)
 #define SKY_NB_BASALT 0      // langit Basalt Deltas: di pass Sky warnanya sama dengan hujan overworld, jadi mati dulu
 #define SKY_NB_DEBUG 0       // 1 = layar langit jadi: R = fog start, G = fog end, B = keyakinan biome (untuk cek nilai di nether dan hujan)
@@ -147,6 +147,7 @@ void main() {
     float nbBasalt = 1.0 / (nbD4 + NB_EPS);
     float nbSum = nbWastes + nbCrimson + nbWarped + nbSoul + nbBasalt;
     float nbConf = 1.0 - smoothstep(NB_CONF_A, NB_CONF_B, sqrt(nbDmin));
+    float nbWarpedOK = 1.0 - smoothstep(0.25, 0.45, fclr.g / max(min(fclr.r, fclr.b), 0.001));
     nbWastes = nbWastes / nbSum * nbConf;
     nbCrimson = nbCrimson / nbSum * nbConf;
     nbWarped = nbWarped / nbSum * nbConf;
@@ -161,7 +162,7 @@ void main() {
         * (1.0 - smoothstep(0.17, 0.2, fclr.b));
     float nbNW = nbLamaSoft;
 #if NETHER_BIOME_GAYA
-    float nbExt = nbSoul * float(SKY_NB_SOUL) + nbBasalt * float(SKY_NB_BASALT) + nbWarped * float(NB_WARPED_AKTIF);
+    float nbExt = nbSoul * float(SKY_NB_SOUL) + nbBasalt * float(SKY_NB_BASALT) + nbWarped * nbWarpedOK * float(NB_WARPED_AKTIF);
     nbNW = max(nbNW, smoothstep(0.3, 0.9, nbExt * nbGerbang));
 #endif
     nether = nbNW > 0.5;
