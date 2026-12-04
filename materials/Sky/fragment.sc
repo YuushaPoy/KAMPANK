@@ -46,6 +46,7 @@ float bayer8(vec2 a) {
 #define NB_SOUL    vec3(0.106, 0.278, 0.271)
 #define NB_BASALT  vec3(0.408, 0.373, 0.439)
 #define NB_SIGMA 0.012
+#define NB_EPS 0.0005
 #define NB_CONF_A 0.06
 #define NB_CONF_B 0.15
 //cakrawala = warna fog biome (harus sama dengan NBG_FOG_* di RenderChunk), puncak langit = lebih gelap
@@ -139,12 +140,11 @@ void main() {
     float nbD3 = nbJarak(fclr.rgb, NB_SOUL);
     float nbD4 = nbJarak(fclr.rgb, NB_BASALT);
     float nbDmin = min(min(min(nbD0, nbD1), min(nbD2, nbD3)), nbD4);
-    float nbK = 1.0 / (2.0 * NB_SIGMA * NB_SIGMA);
-    float nbWastes = exp(-(nbD0 - nbDmin) * nbK);
-    float nbCrimson = exp(-(nbD1 - nbDmin) * nbK);
-    float nbWarped = exp(-(nbD2 - nbDmin) * nbK);
-    float nbSoul = exp(-(nbD3 - nbDmin) * nbK);
-    float nbBasalt = exp(-(nbD4 - nbDmin) * nbK);
+    float nbWastes = 1.0 / (nbD0 + NB_EPS);
+    float nbCrimson = 1.0 / (nbD1 + NB_EPS);
+    float nbWarped = 1.0 / (nbD2 + NB_EPS);
+    float nbSoul = 1.0 / (nbD3 + NB_EPS);
+    float nbBasalt = 1.0 / (nbD4 + NB_EPS);
     float nbSum = nbWastes + nbCrimson + nbWarped + nbSoul + nbBasalt;
     float nbConf = 1.0 - smoothstep(NB_CONF_A, NB_CONF_B, sqrt(nbDmin));
     nbWastes = nbWastes / nbSum * nbConf;
@@ -155,13 +155,16 @@ void main() {
     vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
     float nbGB = nbBasalt;
     float nbGerbang = (NB_WAJIB_FOG_AWAL_NOL == 0) ? 1.0 : step(FogAndDistanceControl.x, 0.00999);
-    bool netherLama = nether;
-    float nbNW = netherLama ? 1.0 : 0.0;
+    float nbLamaSoft = (1.0 - smoothstep(NETHER_G_MAX * 0.85, NETHER_G_MAX * 1.15, fclr.g / max(fclr.r, 0.0001)))
+        * smoothstep(0.0, 0.02, fclr.r - fclr.b)
+        * (1.0 - smoothstep(0.46, 0.5, fclr.r))
+        * (1.0 - smoothstep(0.17, 0.2, fclr.b));
+    float nbNW = nbLamaSoft;
 #if NETHER_BIOME_GAYA
     float nbExt = nbSoul * float(SKY_NB_SOUL) + nbBasalt * float(SKY_NB_BASALT) + nbWarped * float(NB_WARPED_AKTIF);
-    nbNW = netherLama ? 1.0 : smoothstep(0.3, 0.9, nbExt * nbGerbang);
-    nether = netherLama || (nbNW > 0.5);
+    nbNW = max(nbNW, smoothstep(0.3, 0.9, nbExt * nbGerbang));
 #endif
+    nether = nbNW > 0.5;
     bool udw = (FogAndDistanceControl.x < 0.01) && (fclr.r < fclr.g * UDW_RG_MAX) && (fclr.b > fclr.g) && (fclr.r < 0.35);
     if (!(nether)) {
         if (udw) {
