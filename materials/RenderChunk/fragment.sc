@@ -61,7 +61,7 @@ uniform vec4 FogAndDistanceControl;
 
 //gaya per biome nether (campuran berbobot dari deteksi biome). 0 = pakai satu gaya nether untuk semua biome
 #define NETHER_BIOME_GAYA 1
-#define NB_WARPED_AKTIF 0    // 1 = Warped Forest ikut dianggap nether. Fog Warped mirip fog End, jadi tes dulu di game (End harus tetap normal)
+#define NB_WARPED_AKTIF 1    // 1 = Warped Forest ikut dianggap nether (dibedakan dari End lewat rasio hijau terhadap merah/biru). Kalau End jadi aneh, set 0
 #define NB_SUMBER_ASLI 0.6   // 0..1: sumber cahaya (lava, glowstone, shroomlight) mempertahankan warna aslinya, tidak diwarnai tint biome (0 = ikut diwarnai)
 #define NETHER_LONGGAR 1      // 1 = fog kemerahan yang sedikit di luar batas NETHER_G_MAX tetap dianggap nether, asal fog start = 0 (nether/End/dalam air, bukan overworld)
 #define NETHER_LONGGAR_G 0.6  // batas hijau/merah untuk mode longgar (NETHER_G_MAX = 0.4 untuk mode ketat)
@@ -308,7 +308,12 @@ vec3 saturation(vec3 rgb, float adjustment) {
 float endFogAmt(vec4 f) {
     float ungu = smoothstep(0.0, 0.012, min(f.r, f.b) - f.g);
     float gelap = 1.0 - smoothstep(0.05, 0.14, max(f.r, max(f.g, f.b)));
-    return ungu * gelap;
+    float hasil = ungu * gelap;
+#if NB_WARPED_AKTIF
+    //Warped Forest: ungu gelap seperti End, tapi hijaunya jauh lebih kecil daripada merah/biru. Jangan dianggap End.
+    hasil *= smoothstep(0.25, 0.45, f.g / max(min(f.r, f.b), 0.001));
+#endif
+    return hasil;
 }
 bool endFog(vec4 f) {
     return endFogAmt(f) > 0.01;
@@ -827,6 +832,7 @@ void main() {
     float nbBasalt = 1.0 / (nbD4 + NB_EPS);
     float nbSum = nbWastes + nbCrimson + nbWarped + nbSoul + nbBasalt;
     float nbConf = 1.0 - smoothstep(NB_CONF_A, NB_CONF_B, sqrt(nbDmin));
+    float nbWarpedOK = 1.0 - smoothstep(0.25, 0.45, fclr.g / max(min(fclr.r, fclr.b), 0.001));   // 1 = hijau sangat kecil (ciri Warped, bukan End)
 #if NB_KONTROL_AKTIF
     nbConf *= step(NB_FOG_END_MIN, fctl.y) * step(fctl.y, NB_FOG_END_MAX);
 #endif
@@ -850,7 +856,7 @@ void main() {
         * (1.0 - smoothstep(0.17, 0.2, fclr.b));
     float nbNW = nbLamaSoft;   // 0..1: seberapa kuat gaya nether diterapkan (halus, naik turun mengikuti warna fog)
 #if NETHER_BIOME_GAYA
-    nbNW = max(nbNW, smoothstep(0.3, 0.9, (nbSoul + nbBasalt + nbWarped * float(NB_WARPED_AKTIF)) * nbGerbang));
+    nbNW = max(nbNW, smoothstep(0.3, 0.9, (nbSoul + nbBasalt + nbWarped * nbWarpedOK * float(NB_WARPED_AKTIF)) * nbGerbang));
 #endif
     nether = nbNW > 0.5;
     float endF = endFogAmt(fclr);
