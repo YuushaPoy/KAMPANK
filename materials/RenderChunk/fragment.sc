@@ -62,6 +62,8 @@ uniform vec4 FogAndDistanceControl;
 //gaya per biome nether (campuran berbobot dari deteksi biome). 0 = pakai satu gaya nether untuk semua biome
 #define NETHER_BIOME_GAYA 1
 #define NB_WARPED_AKTIF 1    // 1 = Warped Forest ikut dianggap nether (dibedakan dari End lewat rasio hijau terhadap merah/biru). Kalau End jadi aneh, set 0
+#define REF_TERTUTUP_HILANG 1 // 1 = refleksi langit dan awan di pass ALPHA_TEST dan TRANSPARENT hilang penuh kalau tertutup (di bawah bayangan, atap, di dalam ruangan). 0 = perilaku lama
+#define AIR_FRESNEL_GOA_HILANG 1 // 1 = fresnel air (tambahan terang langit, kilau matahari, dan fresnel dari bawah air) hilang di dalam goa / tertutup. 0 = selalu ada
 #define NB_SUMBER_ASLI 0.6   // 0..1: sumber cahaya (lava, glowstone, shroomlight) mempertahankan warna aslinya, tidak diwarnai tint biome (0 = ikut diwarnai)
 #define NETHER_LONGGAR 1      // 1 = fog kemerahan yang sedikit di luar batas NETHER_G_MAX tetap dianggap nether, asal fog start = 0 (nether/End/dalam air, bukan overworld)
 #define NETHER_LONGGAR_G 0.6  // batas hijau/merah untuk mode longgar (NETHER_G_MAX = 0.4 untuk mode ketat)
@@ -1279,7 +1281,7 @@ void main() {
     if (v_ditheringAndMaskTinting.y > 0.5) {
         metalic = false;
     }
-    float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - METAL_SHADOW_KUAT * shadow / 0.65);
+    float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - METAL_SHADOW_KUAT * shadow / 0.65) * mix(1.0, 1.0 - shadowRaw, float(REF_TERTUTUP_HILANG));
     if (metalic && metalAktif > 0.001) {
         vec3 sebelumMetal = _finalColor.rgb;
 
@@ -1413,7 +1415,8 @@ void main() {
     #endif
 
         //refleksi
-        float refAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - shadow / 0.65);
+        float refTutup = mix(1.0 - shadow / 0.65, 1.0 - shadowRaw, float(REF_TERTUTUP_HILANG));
+        float refAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * refTutup;
         vec3 sebelumRef = _finalColor.rgb;
         vec3 fr = fresnel(vec3_splat(0.3), NdotV);
 
@@ -1427,7 +1430,7 @@ void main() {
                 float awDy = AWAN_AIR_TINGGI / sqrt(dot(wp.xz, wp.xz) + AWAN_AIR_TINGGI * AWAN_AIR_TINGGI);
                 float awShd = awanLapis(vec2(AWAN_SX * wp.x, AWAN_SZ * wp.z) / AWAN_AIR_TINGGI, AWAN_SPEED, gl_FragCoord.xy);
                 float awSiang = smoothstep(0.2, 0.8, wk);
-                float awMask = awShd * smoothstep(0.0, 0.12, awDy) * AWAN_AIR_KUAT * (1.0 - shadow / 0.65) * (1.0 - hujand) * awSiang;
+                float awMask = awShd * smoothstep(0.0, 0.12, awDy) * AWAN_AIR_KUAT * refTutup * (1.0 - hujand) * awSiang;
                 vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
                 _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
             }
@@ -1502,6 +1505,8 @@ void main() {
         shadowAir *= (1.0 - uv1.x);
         shadowAir *= (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand);
         shadowAir = mix(0.0, 0.65, shadowAir);
+        float skyOpenAir = mix(1.0, 1.0 - smoothstep(1.0, 0.95, uv1.y), float(REF_TERTUTUP_HILANG));
+        float airFrK = mix(1.0, 1.0 - smoothstep(1.0, 0.95, uv1.y), float(AIR_FRESNEL_GOA_HILANG));
 
         //refleksi awan di air
         if (N.y > 0.5 && !udw) {
@@ -1518,7 +1523,7 @@ void main() {
                 awShd = mix(awShd, awMm, awAwan);
             }
             float awSiang = smoothstep(0.2, 0.8, wk);
-            float awMask = awShd * smoothstep(0.0, 0.12, awDy) * AWAN_AIR_KUAT * (1.0 - shadowAir / 0.65) * (1.0 - hujand) * awSiang;
+            float awMask = awShd * smoothstep(0.0, 0.12, awDy) * AWAN_AIR_KUAT * (1.0 - shadowAir / 0.65) * skyOpenAir * (1.0 - hujand) * awSiang;
             vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
             _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
         }
@@ -1526,7 +1531,7 @@ void main() {
         _finalColor.rgb = mix(_finalColor.rgb, _finalColor.rgb * vec3(0.7, 0.82, 1.0), shadowAir * (0.6 + wave * 0.4));
 
         //fresnel air
-        _finalColor.rgb += fresnel(f0, NdotV) * 0.7 * (1.0 - malamd);
+        _finalColor.rgb += fresnel(f0, NdotV) * 0.7 * (1.0 - malamd) * skyOpenAir * airFrK;
 
 #if SPEC_SUN_AKTIF
         if (N.y > 0.5 && !udw) {
@@ -1535,7 +1540,7 @@ void main() {
             vec3 Nw = normalize(vec3(-wRx, 0.06 / max(SPEC_AIR_RIPPLE, 0.001), -wRz));
             vec3 spC = SPEC_FN(reflect(-V, Nw), specS, specAx);
             float spF = max(fresnel(vec3_splat(0.2), NdotV).x, SPEC_FR_MIN);
-            float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65);
+            float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
             //kontribusi specular dibuat tetap setelah blending, tidak ikut membesar saat air makin buram (jarak/ketinggian)
             vec3 sVec = specCol * spC * spK;
             float sMax = max(sVec.r, max(sVec.g, sVec.b));
@@ -1562,7 +1567,7 @@ void main() {
         float uw = float(fctl.x == 0.0 && fctl.y < 0.8 && (FogColor.z > FogColor.x || FogColor.y > FogColor.x));
         if (uw > 0.5 && N.y < -0.5) {
             _finalColor.rgb = mix(_finalColor.rgb, vec3(0.1, 0.45, 0.9), 0.85);
-            _finalColor.rgb += fresnel(f0, NdotV) * 0.5 * (1.0 - malamd);
+            _finalColor.rgb += fresnel(f0, NdotV) * 0.5 * (1.0 - malamd) * airFrK;
 
             //transparansi air
             _finalColor.a = lenWp / 15.0 + wave * 0.05;
