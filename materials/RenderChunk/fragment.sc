@@ -276,7 +276,7 @@ vec4 ssrTrace(vec3 ro, vec3 rd, float jit) {
             }
         }
     }
-    return vec4(0.0);
+    return vec4_splat(0.0);
 }
     #endif
 #endif
