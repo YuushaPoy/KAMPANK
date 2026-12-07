@@ -180,9 +180,9 @@ uniform vec4 DitherParams;
 uniform vec4 DitherParams2[3];
 uniform vec4 ViewPositionAndTime;
 
-//ssr: ray march di ruang layar memakai ScreenBuffer (warna) dan DepthBuffer (kedalaman)
+//ssr: ray march di ruang layar memakai ScreenBuffer (warna) dan SceneDepthBuffer (kedalaman)
 #define SSR_AKTIF 1
-#define SSR_DEBUG 0          // 0=mati, 1=ScreenBuffer, 2=DepthBuffer, 3=hasil trace (merah=kena, makin terang makin kuat), 4=cek kedalaman (hijau=benar, merah=terbalik)
+#define SSR_DEBUG 0          // 0=mati, 1=ScreenBuffer, 2=SceneDepthBuffer, 3=hasil trace (merah=kena, makin terang makin kuat), 4=cek kedalaman (hijau=benar, merah=terbalik)
 #define SSR_KUAT 1.0         // kekuatan pantulan
 #define SSR_ALFA 0.8         // seberapa buram air ditambah di area pantulan
 #define SSR_JARAK 64.0       // jarak ray maksimum (blok)
@@ -209,13 +209,13 @@ SAMPLER2D_AUTOREG(s_LightMapTexture);
 #if defined(TRANSPARENT) && !defined(SEASONS)
     #if SSR_AKTIF || SSR_DEBUG
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
-SAMPLER2D_AUTOREG(s_DepthBuffer);
+SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
     #endif
     #if SSR_AKTIF || SSR_DEBUG >= 3
 
 //kedalaman scene di uv: w = jarak pandang titik scene
 float ssrSceneW(vec2 uv, vec2 ndc) {
-    float d = texture2DLod(s_DepthBuffer, uv, 0.0).r;
+    float d = texture2DLod(s_SceneDepthBuffer, uv, 0.0).r;
     vec4 sw = mul(u_invViewProj, vec4(ndc, SSR_ZMAP(d), 1.0));
     return 1.0 / max(abs(sw.w), 0.000001);
 }
@@ -1694,7 +1694,7 @@ void main() {
     #if SSR_FLIP_Y
             ssrSUV.y = 1.0 - ssrSUV.y;
     #endif
-            float ssrDepth = texture2DLod(s_DepthBuffer, clamp(ssrSUV, 0.001, 0.999), 0.0).r;
+            float ssrDepth = texture2DLod(s_SceneDepthBuffer, clamp(ssrSUV, 0.001, 0.999), 0.0).r;
             _finalColor = vec4(ssrDepth, pow(ssrDepth, 64.0), 0.0, 1.0);
         }
 #elif SSR_DEBUG == 4
