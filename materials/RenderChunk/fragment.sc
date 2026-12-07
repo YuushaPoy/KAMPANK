@@ -180,8 +180,32 @@ uniform vec4 DitherParams;
 uniform vec4 DitherParams2[3];
 uniform vec4 ViewPositionAndTime;
 
+//ssr (ScreenBuffer / DepthBuffer)
+#define SSR_AKTIF 1
+#define SSR_DEBUG 0
+#define SSR_KUAT 1.0
+#define SSR_ALFA 0.8
+#define SSR_JARAK 64.0
+#define SSR_FRESNEL_MIN 0.35
+#define SSR_RIPPLE 0.6
+#define SSR_TEPI 0.1
+#define SSR_GAMMA 0
+#if BGFX_SHADER_LANGUAGE_GLSL
+    #define SSR_FLIP_Y 0
+#else
+    #define SSR_FLIP_Y 1
+#endif
+
 SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
+#if defined(TRANSPARENT) && !defined(SEASONS)
+    #if SSR_AKTIF || SSR_DEBUG == 1
+SAMPLER2D_AUTOREG(s_ScreenBuffer);
+    #endif
+    #if SSR_DEBUG == 2
+SAMPLER2D_AUTOREG(s_DepthBuffer);
+    #endif
+#endif
 #if defined(SEASONS)
 SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #endif
@@ -1532,6 +1556,46 @@ void main() {
 
         //fresnel air
         _finalColor.rgb += fresnel(f0, NdotV) * 0.7 * (1.0 - malamd) * skyOpenAir * airFrK;
+
+        //ssr
+        vec4 ssrSelf = mul(u_viewProj, vec4(wp, 1.0));
+        vec2 ssrSelfUV = ssrSelf.xy / max(ssrSelf.w, 0.0001) * 0.5 + 0.5;
+#if SSR_FLIP_Y
+        ssrSelfUV.y = 1.0 - ssrSelfUV.y;
+#endif
+#if SSR_DEBUG == 1
+        _finalColor = vec4(texture2DLod(s_ScreenBuffer, clamp(ssrSelfUV, 0.001, 0.999), 0.0).rgb, 1.0);
+#elif SSR_DEBUG == 2
+        float ssrDepth = texture2DLod(s_DepthBuffer, clamp(ssrSelfUV, 0.001, 0.999), 0.0).r;
+        _finalColor = vec4(ssrDepth, pow(ssrDepth, 64.0), 0.0, 1.0);
+#elif SSR_AKTIF
+        vec3 ssrRd = normalize(wp);
+        if (N.y > 0.5 && !udw && ssrRd.y < 0.0) {
+            float ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
+            float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
+            vec3 ssrNw = normalize(vec3(-ssrWx, 0.06 / max(SSR_RIPPLE, 0.001), -ssrWz));
+            vec3 ssrRf = reflect(ssrRd, ssrNw);
+            ssrRf.y = max(ssrRf.y, 0.02);
+            ssrRf = normalize(ssrRf);
+            vec4 ssrCp = mul(u_viewProj, vec4(wp + ssrRf * SSR_JARAK, 1.0));
+            if (ssrCp.w > 0.0) {
+                vec2 ssrUV = ssrCp.xy / ssrCp.w * 0.5 + 0.5;
+#if SSR_FLIP_Y
+                ssrUV.y = 1.0 - ssrUV.y;
+#endif
+                vec2 ssrE = min(ssrUV, 1.0 - ssrUV);
+                float ssrEdge = saturate(min(ssrE.x, ssrE.y) / SSR_TEPI);
+                ssrEdge = ssrEdge * ssrEdge * (3.0 - 2.0 * ssrEdge);
+                vec3 ssrC = texture2DLod(s_ScreenBuffer, clamp(ssrUV, 0.001, 0.999), 0.0).rgb;
+#if SSR_GAMMA
+                ssrC = ssrC * (ssrC * (ssrC * 0.305306 + 0.682171) + 0.012523);
+#endif
+                float ssrK = ssrEdge * mix(SSR_FRESNEL_MIN, 1.0, pow(1.0 - NdotV, 4.0)) * saturate(uv1.y * 1.5) * SSR_KUAT * (1.0 - hujand);
+                _finalColor.rgb = mix(_finalColor.rgb, ssrC, ssrK);
+                _finalColor.a = max(_finalColor.a, ssrK * SSR_ALFA);
+            }
+        }
+#endif
 
 #if SPEC_SUN_AKTIF
         if (N.y > 0.5 && !udw) {
