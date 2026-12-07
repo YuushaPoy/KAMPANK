@@ -180,31 +180,104 @@ uniform vec4 DitherParams;
 uniform vec4 DitherParams2[3];
 uniform vec4 ViewPositionAndTime;
 
-//ssr (ScreenBuffer / DepthBuffer)
+//ssr: ray march di ruang layar memakai ScreenBuffer (warna) dan SceneDepthBuffer (kedalaman) dari mod CustomBuffers
 #define SSR_AKTIF 1
-#define SSR_DEBUG 0
-#define SSR_KUAT 1.0
-#define SSR_ALFA 0.8
-#define SSR_JARAK 64.0
-#define SSR_FRESNEL_MIN 0.35
-#define SSR_RIPPLE 0.3
-#define SSR_HANYA_TERANG 1
-#define SSR_TEPI 0.1
-#define SSR_GAMMA 0
+#define SSR_DEBUG 0          // 0=mati, 1=ScreenBuffer, 2=SceneDepthBuffer, 3=hasil trace (merah=kena, makin terang makin kuat), 4=cek kedalaman (hijau=benar, merah=terbalik)
+#define SSR_KUAT 1.0         // kekuatan pantulan
+#define SSR_ALFA 0.8         // seberapa buram air ditambah di area pantulan
+#define SSR_JARAK 56.0       // jarak ray maksimum (blok)
+#define SSR_LANGKAH 18       // jumlah langkah ray (makin banyak = makin akurat, makin berat)
+#define SSR_LANGKAH_AWAL 0.35 // panjang langkah pertama (blok)
+#define SSR_TUMBUH 1.22      // tiap langkah dikali ini (langkah makin panjang di kejauhan)
+#define SSR_REFINE 4         // penghalusan titik kena (binary search)
+#define SSR_TEBAL 2.0        // toleransi tebal benda (kali panjang langkah) supaya ray tidak tembus benda tipis
+#define SSR_MULAI 0.3        // abaikan titik kena sebelum jarak ini (cegah memantulkan air itu sendiri)
+#define SSR_FRESNEL_MIN 0.35 // pantulan minimal saat melihat tegak lurus
+#define SSR_RIPPLE 0.3       // kekuatan riak di arah pantulan
+#define SSR_HANYA_TERANG 1   // 1 = pantulan hanya boleh menambah terang
+#define SSR_TEPI 0.1         // jarak pudar di tepi layar (0..1)
+#define SSR_TERTUTUP 1       // 1 = pantulan melemah kalau air tertutup atap/bayangan (cahaya langit rendah)
+#define SSR_GAMMA 0          // 1 = ubah warna ScreenBuffer ke ruang linear sebelum dicampur
 #if BGFX_SHADER_LANGUAGE_GLSL
     #define SSR_FLIP_Y 0
+    #define SSR_ZMAP(d) ((d) * 2.0 - 1.0)
 #else
     #define SSR_FLIP_Y 1
+    #define SSR_ZMAP(d) (d)
 #endif
 
 SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
 #if defined(TRANSPARENT) && !defined(SEASONS)
-    #if SSR_AKTIF || SSR_DEBUG == 1
+    #if SSR_AKTIF || SSR_DEBUG
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
-    #endif
-    #if SSR_DEBUG == 2
 SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
+    #endif
+    #if SSR_AKTIF || SSR_DEBUG >= 3
+
+//titik di dunia (relatif kamera) -> x,y = uv layar, z = selisih kedalaman (ray dikurangi permukaan scene; positif = ray di belakang permukaan). z = -999 kalau di luar layar
+vec3 ssrSample(vec3 pos) {
+    vec4 cp = mul(u_viewProj, vec4(pos, 1.0));
+    if (cp.w <= 0.05) {
+        return vec3(0.0, 0.0, -999.0);
+    }
+    vec2 ndc = cp.xy / cp.w;
+    vec2 uv = ndc * 0.5 + 0.5;
+        #if SSR_FLIP_Y
+    uv.y = 1.0 - uv.y;
+        #endif
+    if (uv.x < 0.003 || uv.x > 0.997 || uv.y < 0.003 || uv.y > 0.997) {
+        return vec3(uv, -999.0);
+    }
+    float d = texture2DLod(s_SceneDepthBuffer, uv, 0.0).r;
+    //rekonstruksi titik scene dari kedalaman; w hasilnya = 1 / jarak pandang titik itu
+    vec4 sw = mul(u_invViewProj, vec4(ndc, SSR_ZMAP(d), 1.0));
+    float sceneW = 1.0 / max(abs(sw.w), 0.000001);
+    return vec3(uv, cp.w - sceneW);
+}
+
+//ray march: xyz = warna pantulan, w = keyakinan (0 = tidak kena apa-apa)
+vec4 ssrTrace(vec3 ro, vec3 rd, float jit) {
+    float stepL = SSR_LANGKAH_AWAL;
+    float t = 0.0;
+    float tPrev = 0.0;
+    for (int i = 0; i < SSR_LANGKAH; i++) {
+        tPrev = t;
+        t += stepL * (i == 0 ? (0.4 + 0.6 * jit) : 1.0);
+        stepL *= SSR_TUMBUH;
+        if (t > SSR_JARAK) {
+            break;
+        }
+        vec3 s = ssrSample(ro + rd * t);
+        if (s.z < -900.0) {
+            break;
+        }
+        float tebal = stepL * SSR_TEBAL + 0.25;
+        if (s.z > 0.0 && s.z < tebal && t > SSR_MULAI) {
+            float lo = tPrev;
+            float hi = t;
+            for (int j = 0; j < SSR_REFINE; j++) {
+                float mid = (lo + hi) * 0.5;
+                vec3 sm = ssrSample(ro + rd * mid);
+                if (sm.z > 0.0) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            vec3 sh = ssrSample(ro + rd * hi);
+            if (sh.z > 0.0 && sh.z < tebal) {
+                vec2 e = min(sh.xy, 1.0 - sh.xy);
+                float edge = saturate(min(e.x, e.y) / SSR_TEPI);
+                edge = edge * edge * (3.0 - 2.0 * edge);
+                float jauh = 1.0 - smoothstep(SSR_JARAK * 0.5, SSR_JARAK, hi);
+                vec3 c = texture2DLod(s_ScreenBuffer, sh.xy, 0.0).rgb;
+                return vec4(c, edge * jauh);
+            }
+        }
+    }
+    return vec4(0.0);
+}
     #endif
 #endif
 #if defined(SEASONS)
@@ -1558,45 +1631,65 @@ void main() {
         //fresnel air
         _finalColor.rgb += fresnel(f0, NdotV) * 0.7 * (1.0 - malamd) * skyOpenAir * airFrK;
 
-        //ssr
-        vec4 ssrSelf = mul(u_viewProj, vec4(wp, 1.0));
-        vec2 ssrSelfUV = ssrSelf.xy / max(ssrSelf.w, 0.0001) * 0.5 + 0.5;
-#if SSR_FLIP_Y
-        ssrSelfUV.y = 1.0 - ssrSelfUV.y;
-#endif
+        //ssr (ray march layar)
 #if SSR_DEBUG == 1
-        _finalColor = vec4(texture2DLod(s_ScreenBuffer, clamp(ssrSelfUV, 0.001, 0.999), 0.0).rgb, 1.0);
+        {
+            vec4 ssrS = mul(u_viewProj, vec4(wp, 1.0));
+            vec2 ssrSUV = ssrS.xy / max(ssrS.w, 0.0001) * 0.5 + 0.5;
+    #if SSR_FLIP_Y
+            ssrSUV.y = 1.0 - ssrSUV.y;
+    #endif
+            _finalColor = vec4(texture2DLod(s_ScreenBuffer, clamp(ssrSUV, 0.001, 0.999), 0.0).rgb, 1.0);
+        }
 #elif SSR_DEBUG == 2
-        float ssrDepth = texture2DLod(s_SceneDepthBuffer, clamp(ssrSelfUV, 0.001, 0.999), 0.0).r;
-        _finalColor = vec4(ssrDepth, pow(ssrDepth, 64.0), 0.0, 1.0);
-#elif SSR_AKTIF
-        vec3 ssrRd = normalize(wp);
-        if (N.y > 0.5 && !udw && ssrRd.y < 0.0) {
-            float ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
-            float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
-            vec3 ssrNw = normalize(vec3(-ssrWx * SSR_RIPPLE, 1.0, -ssrWz * SSR_RIPPLE));
-            vec3 ssrRf = reflect(ssrRd, ssrNw);
-            ssrRf.y = max(ssrRf.y, 0.02);
-            ssrRf = normalize(ssrRf);
-            vec4 ssrCp = mul(u_viewProj, vec4(wp + ssrRf * SSR_JARAK, 1.0));
-            if (ssrCp.w > 0.0) {
-                vec2 ssrUV = ssrCp.xy / ssrCp.w * 0.5 + 0.5;
-#if SSR_FLIP_Y
-                ssrUV.y = 1.0 - ssrUV.y;
-#endif
-                vec2 ssrE = min(ssrUV, 1.0 - ssrUV);
-                float ssrEdge = saturate(min(ssrE.x, ssrE.y) / SSR_TEPI);
-                ssrEdge = ssrEdge * ssrEdge * (3.0 - 2.0 * ssrEdge);
-                vec3 ssrC = texture2DLod(s_ScreenBuffer, clamp(ssrUV, 0.001, 0.999), 0.0).rgb;
-#if SSR_GAMMA
-                ssrC = ssrC * (ssrC * (ssrC * 0.305306 + 0.682171) + 0.012523);
-#endif
-                float ssrK = ssrEdge * mix(SSR_FRESNEL_MIN, 1.0, pow(1.0 - NdotV, 4.0)) * saturate(uv1.y * 1.5) * SSR_KUAT * (1.0 - hujand);
-#if SSR_HANYA_TERANG
-                ssrC = max(ssrC, _finalColor.rgb);
-#endif
-                _finalColor.rgb = mix(_finalColor.rgb, ssrC, ssrK);
-                _finalColor.a = max(_finalColor.a, ssrK * SSR_ALFA);
+        {
+            vec4 ssrS = mul(u_viewProj, vec4(wp, 1.0));
+            vec2 ssrSUV = ssrS.xy / max(ssrS.w, 0.0001) * 0.5 + 0.5;
+    #if SSR_FLIP_Y
+            ssrSUV.y = 1.0 - ssrSUV.y;
+    #endif
+            float ssrDepth = texture2DLod(s_SceneDepthBuffer, clamp(ssrSUV, 0.001, 0.999), 0.0).r;
+            _finalColor = vec4(ssrDepth, pow(ssrDepth, 64.0), 0.0, 1.0);
+        }
+#elif SSR_DEBUG == 4
+        {
+            vec3 ssrD = ssrSample(wp);
+            _finalColor = vec4(saturate(ssrD.z * 0.25), saturate(-ssrD.z * 0.25), 0.0, 1.0);
+        }
+#elif SSR_AKTIF || SSR_DEBUG == 3
+        {
+            vec3 ssrRd = normalize(wp);
+            if (N.y > 0.5 && !udw && ssrRd.y < 0.0) {
+                float ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
+                float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
+                vec3 ssrNw = normalize(vec3(-ssrWx * SSR_RIPPLE, 1.0, -ssrWz * SSR_RIPPLE));
+                vec3 ssrRf = reflect(ssrRd, ssrNw);
+                ssrRf.y = max(ssrRf.y, 0.02);
+                ssrRf = normalize(ssrRf);
+                float ssrJit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    #if SSR_DEBUG == 3
+                vec4 ssrH = ssrTrace(wp + vec3(0.0, 0.02, 0.0), ssrRf, ssrJit);
+                _finalColor = vec4(ssrH.w, ssrH.w > 0.0 ? 0.0 : 0.15, 0.3 * (1.0 - ssrH.w), 1.0);
+    #else
+                float ssrFr = mix(SSR_FRESNEL_MIN, 1.0, pow(1.0 - NdotV, 4.0));
+                float ssrTutup = mix(1.0, saturate(uv1.y * 1.5), float(SSR_TERTUTUP));
+                float ssrK0 = ssrFr * ssrTutup * SSR_KUAT * (1.0 - hujand);
+                if (ssrK0 > 0.01) {
+                    vec4 ssrH = ssrTrace(wp + vec3(0.0, 0.02, 0.0), ssrRf, ssrJit);
+                    if (ssrH.w > 0.0) {
+                        vec3 ssrC = ssrH.rgb;
+        #if SSR_GAMMA
+                        ssrC = ssrC * (ssrC * (ssrC * 0.305306 + 0.682171) + 0.012523);
+        #endif
+        #if SSR_HANYA_TERANG
+                        ssrC = max(ssrC, _finalColor.rgb);
+        #endif
+                        float ssrK = ssrK0 * ssrH.w;
+                        _finalColor.rgb = mix(_finalColor.rgb, ssrC, ssrK);
+                        _finalColor.a = max(_finalColor.a, ssrK * SSR_ALFA);
+                    }
+                }
+    #endif
             }
         }
 #endif
