@@ -1,7 +1,7 @@
 {
     "name": "ScreenBuffer",
-    "register_slot": 13,
-    "binding_slot": 13,
+    "register_slot": 3,
+    "binding_slot": 3,
     "type": "texture2D",
     "precision": "lowp",
     "access": "undefined",
