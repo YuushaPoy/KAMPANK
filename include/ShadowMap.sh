@@ -6,6 +6,9 @@
 #define SM_PUTAR 0.7853982
 #define SM_GELAP vec3(0.0, 0.0, 0.12)
 #define SM_KUAT 0.65
+#define SM_TAP 2
+#define SM_ALPHA 1
+#define SM_JARAK 48.0
 
 uniform vec4 ShadowPass;
 uniform vec4 ShadowTransparentPass;
