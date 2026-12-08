@@ -999,6 +999,8 @@ void main() {
     //dirlight
     float dir = max(N.x, -N.z);
     _finalColor.xyz *= mix(vec3_splat(0.75), vec3_splat(0.65), dir * (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand) * (1.0 - malamd) * (1.0 - duskW));
+#else
+    _finalColor.xyz *= SM_EXPOS;
 #endif
 
     //dirlight fajar senja
@@ -1034,7 +1036,7 @@ void main() {
     }
     float smSky = saturate(uv1.y * 1.2);
     shadow = 0.0;
-    if (smSky > 0.0 && v_shadow.w > 0.0) {
+    if (smSky > 0.0 && v_shadow.w > 0.0 && dot(wp, wp) < SM_JARAK * SM_JARAK) {
         shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky;
     }
 #endif
@@ -1320,6 +1322,10 @@ void main() {
         float dir = max(N.x, -N.z);
         _finalColor.xyz *= mix(vec3_splat(0.95), vec3_splat(0.558), dir * (1.0 - v_lightmapUV.x) * (1.0 - dirAlpha) * (1.0 - duskW));
     }
+#else
+    if (!(kolor.g > kolor.r)) {
+        _finalColor.xyz *= SM_EXPOS_ALPHA;
+    }
 #endif
 
     //dirlight fajar senja
@@ -1346,9 +1352,11 @@ void main() {
     }
     float smSky = saturate(uv1.y * 1.2);
     shadow = 0.0;
-    if (smSky > 0.0 && v_shadow.w > 0.0) {
+    #if SM_ALPHA
+    if (smSky > 0.0 && v_shadow.w > 0.0 && dot(wp, wp) < SM_JARAK * SM_JARAK) {
         shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky;
     }
+    #endif
 #endif
     shadow *= (1.0 - uv1.x);
     shadow *= (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand);
