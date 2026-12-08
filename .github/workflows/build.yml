@@ -26,14 +26,14 @@ jobs:
       - name: Build Shaders (Multiplatform)
         shell: cmd
         run: |
-          call build.bat EndSky multiplatform
-          call build.bat RenderChunk multiplatform
-          call build.bat Sky multiplatform
-          call build.bat Actor multiplatform
-          call build.bat SunMoon multiplatform
-          call build.bat ItemInHandTextured multiplatform
-          call build.bat SingleBlock multiplatform
-          call build.bat LegacyCubemap multiplatform
+          call build.bat EndSky multiplatform || exit /b 1
+          call build.bat RenderChunk multiplatform || exit /b 1
+          call build.bat Sky multiplatform || exit /b 1
+          call build.bat Actor multiplatform || exit /b 1
+          call build.bat SunMoon multiplatform || exit /b 1
+          call build.bat ItemInHandTextured multiplatform || exit /b 1
+          call build.bat SingleBlock multiplatform || exit /b 1
+          call build.bat LegacyCubemap multiplatform || exit /b 1
 
       - name: Upload Compiled Shaders
         uses: actions/upload-artifact@v4
