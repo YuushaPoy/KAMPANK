@@ -9,6 +9,8 @@
 #define SM_TAP 2
 #define SM_ALPHA 1
 #define SM_JARAK 48.0
+#define SM_EXPOS 0.75
+#define SM_EXPOS_ALPHA 0.95
 
 uniform vec4 ShadowPass;
 uniform vec4 ShadowTransparentPass;
