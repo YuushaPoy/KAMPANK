@@ -46,6 +46,9 @@ vec3 smLit(vec4 sh, vec3 n, vec3 l, vec2 fc) {
     vec3 s = s0 + smTap(uv + r1 * (0.7905694 * rad), z);
     vec3 lit;
     float avg = (s.x + s.y + s.z) / 3.0;
+#if SM_TAP < 4
+    lit = s / 2.0;
+#else
     if (avg > 0.001 && avg < 1.999) {
         highp vec2 r2 = vec2(r0.x * -0.7373689 - r0.y * 0.6754903, r0.x * 0.6754903 + r0.y * -0.7373689);
         s += smTap(uv + r2 * (0.6123725 * rad), z);
@@ -55,6 +58,7 @@ vec3 smLit(vec4 sh, vec3 n, vec3 l, vec2 fc) {
     } else {
         lit = s / 2.0;
     }
+#endif
     vec2 a = abs(t);
     float e = clamp((max(a.x, a.y) - 0.85) / 0.15, 0.0, 1.0);
     e = e * e * (3.0 - 2.0 * e);
