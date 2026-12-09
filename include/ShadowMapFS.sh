@@ -24,7 +24,7 @@ vec3 smLit(vec4 sh, vec3 n, vec3 l, vec2 fc) {
         return vec3_splat(1.0);
     }
     highp float ndl = dot(n, l);
-    highp float k = clamp(ndl / 0.15, 0.0, 1.0);
+    highp float k = clamp(ndl / 0.25, 0.0, 1.0);
     k = mix(1.0, k * k * (3.0 - 2.0 * k), sh.w);
     if (k <= 0.0) {
         return vec3_splat(0.0);
@@ -37,23 +37,20 @@ vec3 smLit(vec4 sh, vec3 n, vec3 l, vec2 fc) {
     highp vec2 uv = (t * (1.1 / len)) * 0.5 + 0.5;
     highp float sc = (len * len) / 0.11;
     highp float tx = 2.0 * ShadowCull.x;
-    highp float z = sh.z - (0.12 + (((tx / ShadowRes.x) * clamp(sc, 1.0, 6.0)) * clamp(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.1), 0.0, 6.0)) * 0.6) / (2.0 * ShadowCull.y);
-    highp float ang = 6.283185 * fract(52.98292 * fract(dot(fc, vec2(0.06711056, 0.00583715))));
-    highp vec2 r0 = vec2(cos(ang), sin(ang));
+    highp float z = sh.z - (0.25 + (((tx / ShadowRes.x) * clamp(sc, 1.0, 6.0)) * clamp(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.1), 0.0, 6.0)) * 0.6) / (2.0 * ShadowCull.y);
     highp float rad = clamp((0.12 * ShadowRes.x) / (tx * sc), 1.2, 6.0) / ShadowRes.x;
+#if SM_TAP < 2
+    vec3 lit = smTap(uv, z);
+#else
+    vec2 r0 = vec2(0.9238795, 0.3826834);
     vec3 s0 = smTap(uv + r0 * (0.3535534 * rad), z);
-    highp vec2 r1 = vec2(r0.x * 0.08742573 + r0.y * 0.9961711, r0.x * -0.9961711 + r0.y * 0.08742573);
-    vec3 s = s0 + smTap(uv + r1 * (0.7905694 * rad), z);
+    vec2 r1 = vec2(-0.3826834, 0.9238795);
+    vec3 s = s0 + smTap(uv - r1 * (0.7905694 * rad), z);
     vec3 lit;
     float avg = (s.x + s.y + s.z) / 3.0;
-#if SM_TAP < 4
-    lit = s / 2.0;
-#else
     if (avg > 0.001 && avg < 1.999) {
-        highp vec2 r2 = vec2(r0.x * -0.7373689 - r0.y * 0.6754903, r0.x * 0.6754903 + r0.y * -0.7373689);
-        s += smTap(uv + r2 * (0.6123725 * rad), z);
-        highp vec2 r3 = vec2(r2.x * 0.08742573 + r2.y * 0.9961711, r2.x * -0.9961711 + r2.y * 0.08742573);
-        s += smTap(uv + r3 * (0.9354144 * rad), z);
+        s += smTap(uv - r0 * (0.6123725 * rad), z);
+        s += smTap(uv + r1 * (0.9354144 * rad), z);
         lit = s / 4.0;
     } else {
         lit = s / 2.0;
