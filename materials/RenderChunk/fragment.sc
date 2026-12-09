@@ -690,6 +690,7 @@ void main() {
 #else
 
     //peta bayangan
+#if SM_AKTIF
 #if defined(TRANSPARENT)
     if (ShadowTransparentPass.x > 0.5) {
         vec4 smC = texture2D(s_MatTexture, v_texcoord0) * v_color0;
@@ -709,6 +710,7 @@ void main() {
         gl_FragColor = vec4(1.0, 1.0, 1.0, 0.0);
         return;
     }
+#endif
 #endif
 
     //sheet
