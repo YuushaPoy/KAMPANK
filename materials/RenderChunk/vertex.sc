@@ -171,6 +171,9 @@ void main() {
         if (dot(worldPos.xz, worldPos.xz) > SM_BUAT * SM_BUAT) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }
+#if !SM_CAST_TRANS
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#endif
     }
 #elif defined(OPAQUE) || defined(ALPHA_TEST)
     if (ShadowPass.x > 0.5) {
@@ -178,6 +181,9 @@ void main() {
         if (dot(worldPos.xz, worldPos.xz) > SM_BUAT * SM_BUAT) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }
+#if defined(ALPHA_TEST) && !SM_CAST_ALPHA
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#endif
     }
 #endif
 }
