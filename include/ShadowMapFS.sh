@@ -52,7 +52,9 @@ vec3 smLit(vec4 sh, vec3 n, vec3 l, vec2 fc) {
     highp float tx = 2.0 * ShadowCull.x;
     highp float z = sh.z - (0.25 + (((tx / ShadowRes.x) * clamp(sc, 1.0, 6.0)) * clamp(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.1), 0.0, 6.0)) * 0.6) / (2.0 * ShadowCull.y);
     highp float occ;
-#if SM_TAP < 2
+#if SM_TAP == 0
+    occ = step(texture2DLod(s_ShadowMap, uv, 0.0).x, z - 0.00001);
+#elif SM_TAP < 2
     occ = smBilinear(uv, z);
 #else
     highp vec2 o = vec2(0.7, 0.4) / ShadowRes.x;
