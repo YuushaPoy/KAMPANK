@@ -162,9 +162,15 @@ void main() {
     v_texcoord0 = uv0;
     v_worldPos = worldPos;
     p = a_position;
+#if SM_AKTIF
     v_shadow = smCoord(worldPos);
     v_sun = smSunDir();
+#else
+    v_shadow = vec4(0.0, 0.0, 1.0, 0.0);
+    v_sun = vec3(0.0, 0.0, 0.0);
+#endif
     gl_Position = position;
+#if SM_AKTIF
 #if defined(TRANSPARENT)
     if (ShadowTransparentPass.x > 0.5) {
         gl_Position = smClip(worldPos);
@@ -185,5 +191,6 @@ void main() {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 #endif
     }
+#endif
 #endif
 }
