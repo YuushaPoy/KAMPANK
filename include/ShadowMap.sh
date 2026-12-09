@@ -6,9 +6,10 @@
 #define SM_PUTAR 0.7853982
 #define SM_GELAP vec3(0.0, 0.0, 0.12)
 #define SM_KUAT 0.65
-#define SM_TAP 2
-#define SM_ALPHA 1
-#define SM_JARAK 48.0
+#define SM_TAP 1
+#define SM_ALPHA 0
+#define SM_JARAK 40.0
+#define SM_BUAT 72.0
 #define SM_EXPOS 0.75
 #define SM_EXPOS_ALPHA 0.95
 
