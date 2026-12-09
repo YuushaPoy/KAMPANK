@@ -168,10 +168,16 @@ void main() {
 #if defined(TRANSPARENT)
     if (ShadowTransparentPass.x > 0.5) {
         gl_Position = smClip(worldPos);
+        if (dot(worldPos.xz, worldPos.xz) > SM_BUAT * SM_BUAT) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        }
     }
 #elif defined(OPAQUE) || defined(ALPHA_TEST)
     if (ShadowPass.x > 0.5) {
         gl_Position = smClip(worldPos);
+        if (dot(worldPos.xz, worldPos.xz) > SM_BUAT * SM_BUAT) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        }
     }
 #endif
 }
