@@ -33,7 +33,6 @@ jobs:
           call build.bat SunMoon multiplatform || exit /b 1
           call build.bat ItemInHandTextured multiplatform || exit /b 1
           call build.bat SingleBlock multiplatform || exit /b 1
-          call build.bat LegacyCubemap multiplatform || exit /b 1
 
       - name: Upload Compiled Shaders
         uses: actions/upload-artifact@v4
