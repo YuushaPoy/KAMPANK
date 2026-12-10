@@ -192,11 +192,6 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_LANGIT_BUANG 1   // 1 = titik layar yang ada di atas garis horizon (langit dan awan) tidak dipantulkan oleh SSR
 #define SSR_LANGIT_LEMBUT 0.08 // lebar pudar di sekitar garis horizon
 #define SSR_LANGIT_GESER 0.04  // titik yang kurang dari ini di bawah horizon juga dibuang (awan dekat horizon)
-#define SSR_TANGAN_BUANG 1   // 1 = area layar tempat tangan dan item yang dipegang tidak dipantulkan (kalau tidak, bayangan hitam ikut kamera)
-#define SSR_TANGAN_X 0.52    // batas kiri area tangan (0 kiri, 1 kanan)
-#define SSR_TANGAN_Y 0.5     // batas atas area tangan (0 bawah, 1 atas)
-#define SSR_TANGAN_KIRI 0    // 1 = tangan kiri (area di sisi kiri layar)
-#define SSR_TANGAN_LEMBUT 0.08
 #define SSR_WARNA_BUANG 1    // 1 = piksel yang warnanya mirip langit/kabut atau awan putih tidak dipantulkan
 #define SSR_WARNA_FOG 0.14   // jarak warna ke fog color yang dianggap langit
 #define SSR_AWAN_PUTIH 0.82  // piksel dengan semua channel di atas ini dan hampir tanpa warna dianggap awan
@@ -1610,17 +1605,6 @@ void main() {
                     vec3 ssrDir = ssrFar.xyz / ssrFar.w;
                     float ssrDy = ssrDir.y / max(length(ssrDir), 0.0001);
                     ssrLangit = 1.0 - smoothstep(-SSR_LANGIT_GESER, SSR_LANGIT_LEMBUT - SSR_LANGIT_GESER, ssrDy);
-    #endif
-    #if SSR_TANGAN_BUANG
-                    vec2 ssrS = ssrF;
-        #if SSR_FLIP_Y
-                    ssrS.y = 1.0 - ssrS.y;
-        #endif
-        #if SSR_TANGAN_KIRI
-                    ssrS.x = 1.0 - ssrS.x;
-        #endif
-                    float ssrTangan = smoothstep(SSR_TANGAN_X - SSR_TANGAN_LEMBUT, SSR_TANGAN_X, ssrS.x) * (1.0 - smoothstep(SSR_TANGAN_Y - SSR_TANGAN_LEMBUT, SSR_TANGAN_Y, ssrS.y));
-                    ssrLangit *= 1.0 - ssrTangan;
     #endif
     #if SSR_WARNA_BUANG
                     float ssrSkyD = length(ssrCol - fclr.rgb);
