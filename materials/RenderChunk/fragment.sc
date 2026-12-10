@@ -1,8 +1,7 @@
-$input v_clipPosition, v_worldPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, p, v_shadow, v_sun
+$input v_clipPosition, v_worldPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, p
 
 #include <bgfx_shader.sh>
 #include <MinecraftRenderer.Materials/DitherUtil.dragonh>
-#include <ShadowMapFS.sh>
 
 uniform vec4 FogColor;
 uniform vec4 FogAndDistanceControl;
@@ -689,30 +688,6 @@ void main() {
     return;
 #else
 
-    //peta bayangan
-#if SM_AKTIF
-#if defined(TRANSPARENT)
-    if (ShadowTransparentPass.x > 0.5) {
-        vec4 smC = texture2D(s_MatTexture, v_texcoord0) * v_color0;
-        if (smC.a < 0.1) {
-            discard;
-        }
-        gl_FragColor = smC;
-        return;
-    }
-#elif defined(OPAQUE) || defined(ALPHA_TEST)
-    if (ShadowPass.x > 0.5) {
-    #if defined(ALPHA_TEST)
-        if (texture2D(s_MatTexture, v_texcoord0).a < 0.5) {
-            discard;
-        }
-    #endif
-        gl_FragColor = vec4(1.0, 1.0, 1.0, 0.0);
-        return;
-    }
-#endif
-#endif
-
     //sheet
     vec2 uvS = v_texcoord0;
     bool sheetOn = false;
@@ -997,13 +972,9 @@ void main() {
 #if defined(OPAQUE)
     float dudan = smoothstep(0.55, 0.1, fctl.r) * uv1.y;
 
-#if !SM_AKTIF
     //dirlight
     float dir = max(N.x, -N.z);
     _finalColor.xyz *= mix(vec3_splat(0.75), vec3_splat(0.65), dir * (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand) * (1.0 - malamd) * (1.0 - duskW));
-#else
-    _finalColor.xyz *= SM_EXPOS;
-#endif
 
     //dirlight fajar senja
     float dusG = (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand);
@@ -1031,23 +1002,9 @@ void main() {
     //shadow
     float shadowRaw = smoothstep(1.0, 0.95, uv1.y);
     float shadow = shadowRaw;
-#if SM_AKTIF
-    vec3 smN = Ng;
-    if (dot(smN, wp) > 0.0) {
-        smN = -smN;
-    }
-    float smSky = saturate(uv1.y * 1.2);
-    shadow = 0.0;
-    if (smSky > 0.0 && v_shadow.w > 0.0 && dot(wp, wp) < SM_JARAK * SM_JARAK) {
-        shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky * (1.0 - saturate((sqrt(dot(wp, wp)) - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
-    }
-#endif
     float nolight = (1.0 - uv1.x);
     shadow *= nolight;
-    shadow *= (1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand);
-#if !SM_MALAM
-    shadow *= (1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd);
-#endif
+    shadow *= (1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd);
     shadow = mix(0.0, 0.65, shadow);
     _finalColor.rgb = mix(_finalColor.rgb, vec3(0.0, 0.0, 0.12), shadow);
 
@@ -1318,17 +1275,11 @@ void main() {
     }
 
 
-#if !SM_AKTIF
     //dirlight
     if (!(kolor.g > kolor.r)) {
         float dir = max(N.x, -N.z);
         _finalColor.xyz *= mix(vec3_splat(0.95), vec3_splat(0.558), dir * (1.0 - v_lightmapUV.x) * (1.0 - dirAlpha) * (1.0 - duskW));
     }
-#else
-    if (!(kolor.g > kolor.r)) {
-        _finalColor.xyz *= SM_EXPOS_ALPHA;
-    }
-#endif
 
     //dirlight fajar senja
     float dusG = (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand);
@@ -1338,34 +1289,16 @@ void main() {
     _finalColor.xyz += _finalColor.xyz * WIN_WARNA * winAmt;
     _finalColor.xyz = mix(_finalColor.xyz, vec3(1.0, 0.0, 0.0), sunFace * sunDbg);
     _finalColor.xyz = mix(_finalColor.xyz, vec3(0.0, 0.0, 1.0), sunDark * sunDbg);
-#if !SM_AKTIF
     if (kolor.g > kolor.r) {
         _finalColor.rgb = mix(_finalColor.rgb, _finalColor.rgb * 0.55, dirAlpha * (1.0 - v_lightmapUV.x));
     }
-#endif
 
     //shadow
     float shadowRaw = smoothstep(1.0, 0.95, uv1.y);
     float shadow = shadowRaw;
-#if SM_AKTIF
-    vec3 smN = Ng;
-    if (dot(smN, wp) > 0.0) {
-        smN = -smN;
-    }
-    float smSky = saturate(uv1.y * 1.2);
-    shadow = 0.0;
-    #if SM_ALPHA
-    if (smSky > 0.0 && v_shadow.w > 0.0 && dot(wp, wp) < SM_JARAK * SM_JARAK) {
-        shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky * (1.0 - saturate((sqrt(dot(wp, wp)) - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
-    }
-    #endif
-#endif
     shadow *= (1.0 - uv1.x);
     shadow *= (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand);
-#if SM_AKTIF && !SM_MALAM
-    shadow *= (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd);
-#endif
-    shadow = mix(0.0, SM_KUAT, shadow);
+    shadow = mix(0.0, 0.65, shadow);
     float endK = (fctl.x < 0.01) ? END_DIM : 1.0;
 
     //bayangan awan

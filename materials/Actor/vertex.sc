@@ -3,13 +3,12 @@ $input a_position, a_color0, a_texcoord0, a_indices, a_normal
     $input i_data1, i_data2, i_data3
 #endif
 
-$output v_clipPosition, v_color0, v_fog, v_light, v_texcoord0, v_worldPos, v_shadow, v_sun, v_normal
+$output v_clipPosition, v_color0, v_fog, v_light, v_texcoord0, v_worldPos
 
 #include <bgfx_shader.sh>
 #include <MinecraftRenderer.Materials/DynamicUtil.dragonh>
 #include <MinecraftRenderer.Materials/FogUtil.dragonh>
 #include <MinecraftRenderer.Materials/TAAUtil.dragonh>
-#include <ShadowMapVS.sh>
 
 uniform vec4 OverlayColor;
 uniform vec4 TileLightColor;
@@ -17,7 +16,6 @@ uniform vec4 FogColor;
 uniform vec4 FogControl;
 uniform vec4 UVAnimation;
 uniform mat4 Bones[8];
-uniform vec4 ViewPositionAndTime;
 
 //fog actor
 #define ACTOR_NATIVE_FOG 0
@@ -60,18 +58,5 @@ void main() {
     v_fog = fog;
     v_light = light;
     v_worldPos = worldPosition;
-    v_normal = normalize(mul(World, vec4(a_normal.xyz, 0.0)).xyz);
-    v_sun = smSunDir();
-    v_shadow = vec4(0.0, 0.0, 1.0, 0.0);
-    vec3 smRel = worldPosition - ViewPositionAndTime.xyz;
-    bool smOrtho = mul(u_proj, vec4(0.0, 0.0, 0.0, 1.0)).w > 0.5;
-    if (!smOrtho) {
-        v_shadow = smCoord(smRel);
-    }
     gl_Position = position;
-#if defined(OPAQUE) || defined(ALPHA_TEST)
-    if (ShadowPass.x > 0.5) {
-        gl_Position = smOrtho ? vec4(0.0, 0.0, 2.0, 1.0) : smClip(smRel);
-    }
-#endif
 }

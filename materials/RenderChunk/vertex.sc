@@ -3,11 +3,10 @@ $input a_color0, a_position, a_texcoord0, a_texcoord1
     $input i_data1, i_data2, i_data3
 #endif
 
-$output v_clipPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, v_worldPosition, p, v_shadow, v_sun
+$output v_clipPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, v_worldPosition, p
 
 #include <bgfx_shader.sh>
 #include <MinecraftRenderer.Materials/TAAUtil.dragonh>
-#include <ShadowMapVS.sh>
 
 uniform vec4 RenderChunkFogAlpha;
 uniform vec4 FogAndDistanceControl;
@@ -162,35 +161,5 @@ void main() {
     v_texcoord0 = uv0;
     v_worldPos = worldPos;
     p = a_position;
-#if SM_AKTIF
-    v_shadow = smCoord(worldPos);
-    v_sun = smSunDir();
-#else
-    v_shadow = vec4(0.0, 0.0, 1.0, 0.0);
-    v_sun = vec3(0.0, 0.0, 0.0);
-#endif
     gl_Position = position;
-#if SM_AKTIF
-#if defined(TRANSPARENT)
-    if (ShadowTransparentPass.x > 0.5) {
-        gl_Position = smClip(worldPos);
-        if (dot(worldPos.xz, worldPos.xz) > SM_BUAT * SM_BUAT) {
-            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        }
-#if !SM_CAST_TRANS
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#endif
-    }
-#elif defined(OPAQUE) || defined(ALPHA_TEST)
-    if (ShadowPass.x > 0.5) {
-        gl_Position = smClip(worldPos);
-        if (dot(worldPos.xz, worldPos.xz) > SM_BUAT * SM_BUAT) {
-            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        }
-#if defined(ALPHA_TEST) && !SM_CAST_ALPHA
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#endif
-    }
-#endif
-#endif
 }
