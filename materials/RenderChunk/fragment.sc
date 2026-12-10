@@ -191,6 +191,10 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_TERTUTUP 1       // 1 = pantulan melemah kalau air tertutup atap/bayangan
 #define SSR_LANGIT_BUANG 1   // 1 = titik layar yang ada di atas garis horizon (langit dan awan) tidak dipantulkan oleh SSR
 #define SSR_LANGIT_LEMBUT 0.08 // lebar pudar di sekitar garis horizon
+#define SSR_LANGIT_GESER 0.04  // titik yang kurang dari ini di bawah horizon juga dibuang (awan dekat horizon)
+#define SSR_WARNA_BUANG 1    // 1 = piksel yang warnanya mirip langit/kabut atau awan putih tidak dipantulkan
+#define SSR_WARNA_FOG 0.14   // jarak warna ke fog color yang dianggap langit
+#define SSR_AWAN_PUTIH 0.82  // piksel dengan semua channel di atas ini dan hampir tanpa warna dianggap awan
 #if BGFX_SHADER_LANGUAGE_GLSL
     #define SSR_FLIP_Y 0
 #else
@@ -1600,7 +1604,14 @@ void main() {
                     vec4 ssrFar = mul(u_invViewProj, vec4(ssrN * 2.0 - 1.0, 1.0, 1.0));
                     vec3 ssrDir = ssrFar.xyz / ssrFar.w;
                     float ssrDy = ssrDir.y / max(length(ssrDir), 0.0001);
-                    ssrLangit = 1.0 - smoothstep(0.0, SSR_LANGIT_LEMBUT, ssrDy);
+                    ssrLangit = 1.0 - smoothstep(-SSR_LANGIT_GESER, SSR_LANGIT_LEMBUT - SSR_LANGIT_GESER, ssrDy);
+    #endif
+    #if SSR_WARNA_BUANG
+                    float ssrSkyD = length(ssrCol - fclr.rgb);
+                    float ssrMn = min(ssrCol.r, min(ssrCol.g, ssrCol.b));
+                    float ssrMx = max(ssrCol.r, max(ssrCol.g, ssrCol.b));
+                    float ssrAwan = smoothstep(SSR_AWAN_PUTIH - 0.08, SSR_AWAN_PUTIH, ssrMn) * (1.0 - smoothstep(0.06, 0.14, ssrMx - ssrMn));
+                    ssrLangit *= smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrSkyD) * (1.0 - ssrAwan);
     #endif
                     float ssrFr = max(pow(1.0 - NdotV, 5.0), SSR_MIN);
                     float ssrTutup = mix(1.0, saturate(uv1.y * 1.5), float(SSR_TERTUTUP));
