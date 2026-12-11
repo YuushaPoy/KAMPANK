@@ -179,6 +179,7 @@ float lightFalloff(float x) {
 uniform vec4 DitherParams;
 uniform vec4 DitherParams2[3];
 uniform vec4 ViewPositionAndTime;
+uniform vec4 GameTimeOfDay;
 
 //ssr murah: titik pantul diproyeksikan ke layar lalu ScreenBuffer dibaca di situ (tanpa depth)
 #define SSR_AKTIF 1
@@ -286,6 +287,15 @@ SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #define NETHER_GLOW_KUAT 1.5      // pengali terang glow di nether (1.0 = sama seperti overworld)
 #define NETHER_GLOW_MIN 0.9       // glow di nether minimal segini, tidak diredam oleh naungan/siang
 #define NETHER_GLOW_FADE_A 0.85   // jarak relatif (0..1 render distance) tempat glow mulai memudar di nether
+
+//sun glow terrain
+#define SUNGLOW_AKTIF 1
+#define SUNGLOW_KUAT 0.55
+#define SUNGLOW_DEKAT 0.45
+#define SUNGLOW_SIANG vec3(1.0, 0.95, 0.85)
+#define SUNGLOW_SORE vec3(1.0, 0.55, 0.20)
+#define SUNGLOW_PUTAR 0.7853982
+#define SUNGLOW_TES 0
 
 //bayangan awan
 #define BAYANG_AWAN 1
@@ -444,6 +454,37 @@ vec3 glowBloom(vec3 g) {
     float l = dot(g, vec3(0.299, 0.587, 0.114));
     float w = smoothstep(GLOW_BLOOM_MULAI, 1.0, l) * GLOW_BLOOM_PUTIH;
     return mix(g, vec3_splat(l * 1.15), w);
+}
+
+//arah matahari
+vec3 sunGlowDir() {
+    float a = 6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0);
+    vec3 l = vec3(-sin(a), cos(a), 0.0);
+    float c = cos(SUNGLOW_PUTAR);
+    float sn = sin(SUNGLOW_PUTAR);
+    return vec3(c * l.x + sn * l.z, l.y, -sn * l.x + c * l.z);
+}
+
+//glow
+vec3 sunGlowTerrain(vec3 rd, float jarak) {
+    vec3 sd = sunGlowDir();
+    float hl = length(rd.xz);
+    float sunHz = length(sd.xz);
+    vec2 sdn = sunHz > 0.0001 ? sd.xz / sunHz : vec2(1.0, 0.0);
+    float az = hl > 0.0001 ? dot(rd.xz / hl, sdn) : 0.0;
+    float sunAmt = max(dot(rd, sd), 0.0);
+    float sAmt = max(sunAmt, 0.0001);
+    float s2 = sAmt * sAmt;
+    float s4 = s2 * s2;
+    float s16 = s4 * s4;
+    float s64 = s16 * s16 * s16 * s16;
+    float sunsetF = clamp(1.0 - abs(sd.y) * 3.0, 0.0, 1.0);
+    float azPos = max(az * 0.5 + 0.5, 0.0001);
+    float band = exp(-abs(rd.y) * 6.0) * pow(azPos, 1.5) * sunsetF;
+    float w = band * 0.40 + s4 * 0.18 + s16 * 0.32 + s64 * 0.45;
+    w *= smoothstep(-0.20, 0.05, sd.y);
+    float jr = mix(SUNGLOW_DEKAT, 1.0, smoothstep(0.0, 1.0, jarak));
+    return mix(SUNGLOW_SIANG, SUNGLOW_SORE, sunsetF) * w * jr;
 }
 
 float glowFactor(float lenK, float skyL, float wkS, float malamS) {
@@ -994,6 +1035,18 @@ void main() {
     _finalColor.xyz *= mix(vec3_splat(1.0), SUN_TERANG, sunFace * dusG);
     _finalColor.xyz *= mix(vec3_splat(1.0), SUN_GELAP, sunDark * dusG);
     _finalColor.xyz *= mix(vec3_splat(1.0), SORE_WARNA, duskW * SORE_KUAT * soreWin);
+#if SUNGLOW_AKTIF
+    //sunglow
+    {
+        float sgGate = uv1.y * (1.0 - hujand) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - isudw);
+        vec3 sgC = sunGlowTerrain(normalize(wp), saturate(lenKs / FogAndDistanceControl.z)) * SUNGLOW_KUAT * sgGate;
+#if SUNGLOW_TES
+        _finalColor.rgb = vec3_splat(0.0) + sgC;
+#else
+        _finalColor.rgb += sgC;
+#endif
+    }
+#endif
     _finalColor.xyz += _finalColor.xyz * WIN_WARNA * winAmt;
     _finalColor.xyz = mix(_finalColor.xyz, vec3(1.0, 0.0, 0.0), sunFace * sunDbg);
     _finalColor.xyz = mix(_finalColor.xyz, vec3(0.0, 0.0, 1.0), sunDark * sunDbg);
@@ -1298,6 +1351,18 @@ void main() {
     _finalColor.xyz *= mix(vec3_splat(1.0), SUN_TERANG, sunFace * dusG);
     _finalColor.xyz *= mix(vec3_splat(1.0), SUN_GELAP, sunDark * dusG);
     _finalColor.xyz *= mix(vec3_splat(1.0), SORE_WARNA, duskW * SORE_KUAT * soreWin);
+#if SUNGLOW_AKTIF
+    //sunglow
+    {
+        float sgGate = uv1.y * (1.0 - hujand) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - isudw);
+        vec3 sgC = sunGlowTerrain(normalize(wp), saturate(lenKs / FogAndDistanceControl.z)) * SUNGLOW_KUAT * sgGate;
+#if SUNGLOW_TES
+        _finalColor.rgb = vec3_splat(0.0) + sgC;
+#else
+        _finalColor.rgb += sgC;
+#endif
+    }
+#endif
     _finalColor.xyz += _finalColor.xyz * WIN_WARNA * winAmt;
     _finalColor.xyz = mix(_finalColor.xyz, vec3(1.0, 0.0, 0.0), sunFace * sunDbg);
     _finalColor.xyz = mix(_finalColor.xyz, vec3(0.0, 0.0, 1.0), sunDark * sunDbg);

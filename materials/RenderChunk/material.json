@@ -1,0 +1,5 @@
+{
+    "uniform_overrides": {
+        "GameTimeOfDay": "BUILTIN_MinecraftTimeOfDay"
+    }
+}
