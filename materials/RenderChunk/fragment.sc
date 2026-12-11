@@ -186,6 +186,11 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_MIN 0.45         // pantulan minimal saat melihat tegak lurus
 #define SSR_FRESNEL_POW 3.0  // makin kecil pantulan makin terlihat di sudut tegak lurus
 #define SSR_JARAK 24.0       // jarak titik pantul dari permukaan air (blok)
+#define SSR_UDW_AKTIF 1      // 1 = permukaan air dilihat dari bawah juga memantulkan, hanya di luar snell window
+#define SSR_UDW_KUAT 0.85    // kekuatan pantulan di bawah air
+#define SSR_UDW_JARAK 24.0   // jarak titik pantul dari permukaan air (blok)
+#define SSR_UDW_CELAH 3.0    // jarak aman dari tepi snell window (kelipatan SNELL_LEMBUT)
+#define SSR_HUJAN_MATI 0.01  // SSR mati total kalau hujand di atas ini
 #define SSR_TEPI 0.3         // jarak pudar di tepi layar (0..1)
 #define SSR_RIPPLE 0.3       // kekuatan riak di arah pantulan
 #define SSR_ALFA 1.0         // seberapa buram air ditambah di area pantulan
@@ -1581,7 +1586,7 @@ void main() {
 #if SSR_AKTIF
         {
             vec3 ssrRd = normalize(wp);
-            if (N.y > 0.5 && !udw && ssrRd.y < 0.0) {
+            if (N.y > 0.5 && !udw && ssrRd.y < 0.0 && hujand < SSR_HUJAN_MATI) {
                 float ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
                 float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
                 vec3 ssrNw = normalize(vec3(-ssrWx * SSR_RIPPLE, 1.0, -ssrWz * SSR_RIPPLE));
@@ -1715,6 +1720,32 @@ void main() {
             langitS += vec3_splat(stM * SNELL_BINTANG_TERANG);
 
             vec3 snellTir = snellAir * SNELL_GELAP * (0.3 + 0.7 * snellDay);
+
+    #if SSR_AKTIF && SSR_UDW_AKTIF
+            //ssr bawah air
+            if (hujand < SSR_HUJAN_MATI) {
+                float ssrUm = 1.0 - smoothstep(SNELL_SUDUT - SNELL_LEMBUT * SSR_UDW_CELAH, SNELL_SUDUT - SNELL_LEMBUT, snellCos);
+                if (ssrUm > 0.001) {
+                    float ssrUx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
+                    float ssrUz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
+                    vec3 ssrUN = normalize(vec3(-ssrUx * SSR_RIPPLE, -1.0, -ssrUz * SSR_RIPPLE));
+                    vec3 ssrUR = reflect(snellV, ssrUN);
+                    vec4 ssrUC = mul(u_viewProj, vec4(wp + ssrUR * SSR_UDW_JARAK, 1.0));
+                    if (ssrUC.w > 0.0) {
+                        vec2 ssrUV = ssrUC.xy / ssrUC.w * 0.5 + 0.5;
+        #if SSR_FLIP_Y
+                        ssrUV.y = 1.0 - ssrUV.y;
+        #endif
+                        vec2 ssrUM = max(-ssrUV, ssrUV - 1.0);
+                        float ssrUE = saturate(max(max(ssrUM.x, ssrUM.y), 0.0) / SSR_TEPI);
+                        ssrUE = 1.0 - ssrUE * ssrUE * (3.0 - 2.0 * ssrUE);
+                        vec2 ssrUF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
+                        vec3 ssrUCol = texture2DLod(s_ScreenBuffer, ssrUF, 0.0).rgb;
+                        snellTir = mix(snellTir, ssrUCol, SSR_UDW_KUAT * ssrUE * ssrUm);
+                    }
+                }
+            }
+    #endif
             _finalColor.rgb = mix(snellTir, langitS, snellWin) + vec3(0.2, 0.45, 0.6) * snellRim * 0.4 * snellDay;
             _finalColor.a = mix(0.95, 1.0, snellWin);
         }
