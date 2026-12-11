@@ -190,9 +190,6 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_UDW_KUAT 0.85    // kekuatan pantulan di bawah air
 #define SSR_UDW_JARAK 24.0   // jarak titik pantul dari permukaan air (blok)
 #define SSR_UDW_CELAH 3.0    // jarak aman dari tepi snell window (kelipatan SNELL_LEMBUT)
-#define SSR_GATE_FRESNEL 0.05 // SSR hanya aktif kalau pow(1 - NdotV, 5) di atas ini (melihat air dari sudut landai), mencegah garis memanjang saat menatap air dari atas
-#define SSR_GATE_LEMBUT 0.02  // lebar pudar gate fresnel
-#define SSR_JAUH 96.0         // air lebih jauh dari ini tidak memakai SSR
 #define SSR_HUJAN_MATI 0.01  // SSR mati total kalau hujand di atas ini
 #define SSR_TEPI 0.3         // jarak pudar di tepi layar (0..1)
 #define SSR_RIPPLE 0.3       // kekuatan riak di arah pantulan
@@ -1589,8 +1586,7 @@ void main() {
 #if SSR_AKTIF
         {
             vec3 ssrRd = normalize(wp);
-            float ssrGate = smoothstep(SSR_GATE_FRESNEL - SSR_GATE_LEMBUT, SSR_GATE_FRESNEL + SSR_GATE_LEMBUT, pow(1.0 - NdotV, 5.0)) * (1.0 - smoothstep(SSR_JAUH * 0.85, SSR_JAUH, lenWp));
-            if (N.y > 0.5 && !udw && ssrRd.y < 0.0 && hujand < SSR_HUJAN_MATI && ssrGate > 0.001) {
+            if (N.y > 0.5 && !udw && ssrRd.y < 0.0 && hujand < SSR_HUJAN_MATI) {
                 float ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
                 float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
                 vec3 ssrNw = normalize(vec3(-ssrWx * SSR_RIPPLE, 1.0, -ssrWz * SSR_RIPPLE));
@@ -1626,7 +1622,7 @@ void main() {
     #endif
                     float ssrFr = max(pow(1.0 - NdotV, SSR_FRESNEL_POW), SSR_MIN);
                     float ssrTutup = mix(1.0, saturate(uv1.y * 1.5), float(SSR_TERTUTUP));
-                    float ssrK = ssrFr * ssrEdge * ssrTutup * ssrLangit * ssrGate * SSR_KUAT * (1.0 - hujand);
+                    float ssrK = ssrFr * ssrEdge * ssrTutup * ssrLangit * SSR_KUAT * (1.0 - hujand);
                     _finalColor.rgb = mix(_finalColor.rgb, ssrCol, ssrK);
                     _finalColor.a = max(_finalColor.a, ssrK * SSR_ALFA);
                 }
