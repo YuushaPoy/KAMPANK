@@ -295,6 +295,7 @@ SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #define AWAN_SPEED_DINDING 0.04
 #define AWAN_AIR_KUAT 0.3
 #define AWAN_AIR_TINGGI 10.0
+#define AWAN_REF_SKALA 1.0 // skala awan di pantulan lantai dan air (arah pantul, tidak tergantung ketinggian kamera)
 
 //god rays bawah air
 #define GODRAY_POWER 0.35
@@ -492,8 +493,10 @@ float awanLapis(vec2 awBase, float spd, vec2 fc) {
     return awShd;
 }
 
-float awanRefMetal(vec2 awH, float spd, vec2 fc) {
-    return awanLapis(vec2(AWAN_SX * awH.x, AWAN_SZ * awH.y) / AWAN_AIR_TINGGI, spd, fc);
+float awanRefMetal(vec3 awR, float spd, vec2 fc) {
+    vec3 awN = normalize(awR);
+    vec2 awBase = vec2(AWAN_SX * awN.x, AWAN_SZ * awN.z) / max(awN.y, 0.02) * AWAN_REF_SKALA;
+    return awanLapis(awBase, spd, fc) * smoothstep(0.0, 0.12, awN.y);
 }
 
 float awanRef(vec3 awR, float spd, vec2 fc) {
@@ -1073,8 +1076,7 @@ void main() {
             if (!udw) {
                 vec3 awRv = reflect(wp, NmC);
                 if (awRv.y > 0.0) {
-                    float awDy = AWAN_AIR_TINGGI / sqrt(dot(awRv.xz, awRv.xz) + AWAN_AIR_TINGGI * AWAN_AIR_TINGGI);
-                    float awMask = awanRefMetal(awRv.xz, 0.04, gl_FragCoord.xy) * smoothstep(0.0, 0.12, awDy) * AWAN_METAL_KUAT;
+                    float awMask = awanRefMetal(awRv, 0.04, gl_FragCoord.xy) * AWAN_METAL_KUAT;
                     vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
                     _finalColor.rgb = mix(_finalColor.rgb, awHasil, fr);
                 }
@@ -1345,8 +1347,7 @@ void main() {
             if (!udw) {
                 vec3 awRv = reflect(wp, Nm);
                 if (awRv.y > 0.0) {
-                    float awDy = AWAN_AIR_TINGGI / sqrt(dot(awRv.xz, awRv.xz) + AWAN_AIR_TINGGI * AWAN_AIR_TINGGI);
-                    float awMask = awanRefMetal(awRv.xz, 0.04, gl_FragCoord.xy) * smoothstep(0.0, 0.12, awDy) * AWAN_METAL_KUAT;
+                    float awMask = awanRefMetal(awRv, 0.04, gl_FragCoord.xy) * AWAN_METAL_KUAT;
                     vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
                     _finalColor.rgb = mix(_finalColor.rgb, awHasil, fr);
                 }
@@ -1469,10 +1470,9 @@ void main() {
 
             //awan ref
             if (!udw) {
-                float awDy = AWAN_AIR_TINGGI / sqrt(dot(wp.xz, wp.xz) + AWAN_AIR_TINGGI * AWAN_AIR_TINGGI);
-                float awShd = awanLapis(vec2(AWAN_SX * wp.x, AWAN_SZ * wp.z) / AWAN_AIR_TINGGI, AWAN_SPEED, gl_FragCoord.xy);
+                float awShd = awanRefMetal(vec3(wp.x, -wp.y, wp.z), AWAN_SPEED, gl_FragCoord.xy);
                 float awSiang = smoothstep(0.2, 0.8, wk);
-                float awMask = awShd * smoothstep(0.0, 0.12, awDy) * AWAN_AIR_KUAT * refTutup * (1.0 - hujand) * awSiang;
+                float awMask = awShd * AWAN_AIR_KUAT * refTutup * (1.0 - hujand) * awSiang;
                 vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
                 _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
             }
@@ -1552,8 +1552,9 @@ void main() {
 
         //refleksi awan di air
         if (N.y > 0.5 && !udw) {
-            float awDy = AWAN_AIR_TINGGI / sqrt(dot(wp.xz, wp.xz) + AWAN_AIR_TINGGI * AWAN_AIR_TINGGI);
-            vec2 awBase = vec2(AWAN_SX * wp.x, AWAN_SZ * wp.z) / AWAN_AIR_TINGGI + wave * 0.05;
+            vec3 awWn = normalize(vec3(wp.x, -wp.y, wp.z));
+            float awDy = awWn.y;
+            vec2 awBase = vec2(AWAN_SX * awWn.x, AWAN_SZ * awWn.z) / max(awWn.y, 0.02) * AWAN_REF_SKALA + wave * 0.05;
             float awDh = bayer8(gl_FragCoord.xy);
             float awShd = 0.0;
             float awMm = 1.0;
