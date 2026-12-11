@@ -188,6 +188,9 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_TINGGI_MODE 1   // 1 = titik pantul diambil di ketinggian tetap di atas air (pantulan tidak memanjang saat naik), 0 = jarak tetap
 #define SSR_TINGGI 10.0      // ketinggian titik pantul di atas air (blok)
 #define SSR_JARAK_MAKS 160.0 // jarak maksimal titik pantul (blok)
+#define SSR_DEPTH_AKTIF 1    // 1 = langit/awan dibuang pakai s_SceneDepthBuffer (kalau depth tidak tersedia, pakai metode horizon dan warna)
+#define SSR_DEPTH_LANGIT 0.9999 // depth di atas ini dianggap langit
+#define SSR_DEPTH_TERBALIK 0 // 1 = depth terbalik (langit = 0)
 #define SSR_UDW_AKTIF 1      // 1 = permukaan air dilihat dari bawah juga memantulkan, hanya di luar snell window
 #define SSR_UDW_KUAT 0.85    // kekuatan pantulan di bawah air
 #define SSR_UDW_DALAM 10.0   // kedalaman titik pantul di bawah permukaan (blok)
@@ -214,6 +217,9 @@ SAMPLER2D_AUTOREG(s_LightMapTexture);
 #if defined(TRANSPARENT) && !defined(SEASONS)
     #if SSR_AKTIF
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
+    #if SSR_DEPTH_AKTIF
+SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
+    #endif
     #endif
 #endif
 #if defined(SEASONS)
@@ -1625,6 +1631,15 @@ void main() {
                     float ssrMx = max(ssrCol.r, max(ssrCol.g, ssrCol.b));
                     float ssrAwan = smoothstep(SSR_AWAN_PUTIH - 0.08, SSR_AWAN_PUTIH, ssrMn) * (1.0 - smoothstep(0.06, 0.14, ssrMx - ssrMn));
                     ssrLangit *= smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrSkyD) * (1.0 - ssrAwan);
+    #endif
+    #if SSR_DEPTH_AKTIF
+                    if (textureSize(s_SceneDepthBuffer, 0).x >= 8) {
+                        float ssrDp = texture2DLod(s_SceneDepthBuffer, ssrF, 0.0).r;
+        #if SSR_DEPTH_TERBALIK
+                        ssrDp = 1.0 - ssrDp;
+        #endif
+                        ssrLangit = 1.0 - smoothstep(SSR_DEPTH_LANGIT - 0.0005, SSR_DEPTH_LANGIT, ssrDp);
+                    }
     #endif
                     float ssrFr = max(pow(1.0 - NdotV, 5.0), SSR_MIN);
                     float ssrTutup = mix(1.0, saturate(uv1.y * 1.5), float(SSR_TERTUTUP));
