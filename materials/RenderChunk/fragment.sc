@@ -190,6 +190,11 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_UDW_KUAT 0.85    // kekuatan pantulan di bawah air
 #define SSR_UDW_JARAK 24.0   // jarak titik pantul dari permukaan air (blok)
 #define SSR_UDW_CELAH 3.0    // jarak aman dari tepi snell window (kelipatan SNELL_LEMBUT)
+#define SSR_METAL_AKTIF 1    // 1 = ssr juga di blok metal (lantai dan dinding), dibaca dari frame sebelumnya lewat s_PrevScreenBuffer
+#define SSR_METAL_KUAT 1.0   // kekuatan pantulan ssr di metal
+#define SSR_METAL_MIN 0.25   // pantulan minimal ssr di metal
+#define SSR_METAL_JARAK 24.0 // jarak titik pantul dari permukaan metal (blok)
+#define SSR_METAL_PREV_VP 1  // 1 = frame sebelumnya diproyeksikan dengan u_prevViewProj (kompensasi putaran kamera), 0 = u_viewProj
 #define SSR_HUJAN_MATI 0.01  // SSR mati total kalau hujand di atas ini
 #define SSR_TEPI 0.3         // jarak pudar di tepi layar (0..1)
 #define SSR_RIPPLE 0.3       // kekuatan riak di arah pantulan
@@ -213,6 +218,31 @@ SAMPLER2D_AUTOREG(s_LightMapTexture);
     #if SSR_AKTIF
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
     #endif
+#endif
+#if SSR_METAL_AKTIF && (defined(OPAQUE) || defined(ALPHA_TEST)) && !defined(SEASONS)
+    #define SSR_METAL_ON 1
+SAMPLER2D_AUTOREG(s_PrevScreenBuffer);
+vec4 ssrMetal(vec3 wpos, vec3 R) {
+    #if SSR_METAL_PREV_VP
+    vec4 c = mul(u_prevViewProj, vec4(wpos + R * SSR_METAL_JARAK, 1.0));
+    #else
+    vec4 c = mul(u_viewProj, vec4(wpos + R * SSR_METAL_JARAK, 1.0));
+    #endif
+    if (c.w <= 0.0) {
+        return vec4(0.0, 0.0, 0.0, 0.0);
+    }
+    vec2 uv = c.xy / c.w * 0.5 + 0.5;
+    #if SSR_FLIP_Y
+    uv.y = 1.0 - uv.y;
+    #endif
+    vec2 m = max(-uv, uv - 1.0);
+    float e = saturate(max(max(m.x, m.y), 0.0) / SSR_TEPI);
+    e = 1.0 - e * e * (3.0 - 2.0 * e);
+    vec2 f = clamp(1.0 - abs(1.0 - abs(uv)), 0.002, 0.998);
+    return vec4(texture2DLod(s_PrevScreenBuffer, f, 0.0).rgb, e);
+}
+#else
+    #define SSR_METAL_ON 0
 #endif
 #if defined(SEASONS)
 SAMPLER2D_AUTOREG(s_SeasonsTexture);
@@ -1050,7 +1080,7 @@ void main() {
     if (v_ditheringAndMaskTinting.y > 0.5) {
         metalic = false;
     }
-    float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - METAL_SHADOW_KUAT * shadow / 0.65);
+    float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - METAL_SHADOW_KUAT * shadow / 0.65) * mix(1.0, 1.0 - shadowRaw, float(REF_TERTUTUP_HILANG));
     if (metalic && metalAktif > 0.001) {
         vec3 sebelumMetal = _finalColor.rgb;
 
@@ -1111,6 +1141,19 @@ void main() {
                 _finalColor.rgb = mix(_finalColor.rgb, awHasil, fr);
             }
         }
+
+#if SSR_METAL_ON
+        //ssr metal
+        if (N.y > -0.5 && !udw && metalAmt > 0.001) {
+            vec4 ssrM = ssrMetal(wp, Rm);
+            float ssrMD = length(ssrM.rgb - fclr.rgb);
+            float ssrMMn = min(ssrM.r, min(ssrM.g, ssrM.b));
+            float ssrMMx = max(ssrM.r, max(ssrM.g, ssrM.b));
+            float ssrMAwan = smoothstep(SSR_AWAN_PUTIH - 0.08, SSR_AWAN_PUTIH, ssrMMn) * (1.0 - smoothstep(0.06, 0.14, ssrMMx - ssrMMn));
+            float ssrMK = saturate(max(fr.x, SSR_METAL_MIN * metalAmt) * ssrM.a * smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrMD) * (1.0 - ssrMAwan) * SSR_METAL_KUAT);
+            _finalColor.rgb = mix(_finalColor.rgb, ssrM.rgb, ssrMK);
+        }
+#endif
 
         //bagian cekung (miring ke bawah) memantulkan langit lebih gelap supaya relief terasa dalam
         vec3 NmD = N;
@@ -1382,6 +1425,19 @@ void main() {
                 _finalColor.rgb = mix(_finalColor.rgb, awHasil, fr);
             }
         }
+
+#if SSR_METAL_ON
+        //ssr metal
+        if (N.y > -0.5 && !udw && metalAmt > 0.001) {
+            vec4 ssrM = ssrMetal(wp, Rm);
+            float ssrMD = length(ssrM.rgb - fclr.rgb);
+            float ssrMMn = min(ssrM.r, min(ssrM.g, ssrM.b));
+            float ssrMMx = max(ssrM.r, max(ssrM.g, ssrM.b));
+            float ssrMAwan = smoothstep(SSR_AWAN_PUTIH - 0.08, SSR_AWAN_PUTIH, ssrMMn) * (1.0 - smoothstep(0.06, 0.14, ssrMMx - ssrMMn));
+            float ssrMK = saturate(max(fr.x, SSR_METAL_MIN * metalAmt) * ssrM.a * smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrMD) * (1.0 - ssrMAwan) * SSR_METAL_KUAT);
+            _finalColor.rgb = mix(_finalColor.rgb, ssrM.rgb, ssrMK);
+        }
+#endif
 
 #if SPEC_SUN_AKTIF
         _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * specFresnel(fr, metalAmt) * specGate;
