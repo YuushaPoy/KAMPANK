@@ -185,7 +185,7 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_KUAT 1.0         // kekuatan pantulan
 #define SSR_MIN 0.45         // pantulan minimal saat melihat tegak lurus
 #define SSR_FRESNEL_POW 3.0  // makin kecil pantulan makin terlihat di sudut tegak lurus
-#define SSR_JARAK 10.0       // jarak titik pantul dari permukaan air (blok)
+#define SSR_JARAK 24.0       // jarak titik pantul dari permukaan air (blok)
 #define SSR_TEPI 0.3         // jarak pudar di tepi layar (0..1)
 #define SSR_RIPPLE 0.3       // kekuatan riak di arah pantulan
 #define SSR_ALFA 1.0         // seberapa buram air ditambah di area pantulan
