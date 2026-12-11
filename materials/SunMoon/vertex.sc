@@ -3,7 +3,7 @@ $input a_color0, a_position, a_texcoord0
     $input i_data1, i_data2, i_data3
 #endif
 
-$output v_color0, v_texcoord0, v_worldPos
+$output v_color0, v_texcoord0, v_worldPos, v_quad
 
 #include <bgfx_shader.sh>
 
@@ -19,6 +19,7 @@ vec3 orbitPutar(vec3 v) {
 
 void main() {
     vec3 lp = a_position;
+    v_quad = a_position.xz / max(max(abs(a_position.x), abs(a_position.z)), 0.0001);
 #if MATAHARI_PUTAR
     float c = 0.70710678;
     lp.xz = vec2((lp.x - lp.z) * c, (lp.x + lp.z) * c);
