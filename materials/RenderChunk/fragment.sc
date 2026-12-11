@@ -194,6 +194,7 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_METAL_KUAT 1.0   // kekuatan pantulan ssr di metal
 #define SSR_METAL_MIN 0.25   // pantulan minimal ssr di metal
 #define SSR_METAL_JARAK 24.0 // jarak titik pantul dari permukaan metal (blok)
+#define SSR_METAL_DEBUG 1    // 1 = lantai metal menampilkan mentah isi frame sebelumnya (magenta = titik di belakang kamera), untuk tes. Set 0 setelah selesai
 #define SSR_METAL_PREV_VP 1  // 1 = frame sebelumnya diproyeksikan dengan u_prevViewProj (kompensasi putaran kamera), 0 = u_viewProj
 #define SSR_HUJAN_MATI 0.01  // SSR mati total kalau hujand di atas ini
 #define SSR_TEPI 0.3         // jarak pudar di tepi layar (0..1)
@@ -229,7 +230,11 @@ vec4 ssrMetal(vec3 wpos, vec3 R) {
     vec4 c = mul(u_viewProj, vec4(wpos + R * SSR_METAL_JARAK, 1.0));
     #endif
     if (c.w <= 0.0) {
+    #if SSR_METAL_DEBUG
+        return vec4(1.0, 0.0, 1.0, 0.0);
+    #else
         return vec4(0.0, 0.0, 0.0, 0.0);
+    #endif
     }
     vec2 uv = c.xy / c.w * 0.5 + 0.5;
     #if SSR_FLIP_Y
@@ -1151,6 +1156,9 @@ void main() {
             float ssrMMx = max(ssrM.r, max(ssrM.g, ssrM.b));
             float ssrMAwan = smoothstep(SSR_AWAN_PUTIH - 0.08, SSR_AWAN_PUTIH, ssrMMn) * (1.0 - smoothstep(0.06, 0.14, ssrMMx - ssrMMn));
             float ssrMK = saturate(max(fr.x, SSR_METAL_MIN * metalAmt) * ssrM.a * smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrMD) * (1.0 - ssrMAwan) * SSR_METAL_KUAT);
+    #if SSR_METAL_DEBUG
+            ssrMK = 1.0;
+    #endif
             _finalColor.rgb = mix(_finalColor.rgb, ssrM.rgb, ssrMK);
         }
 #endif
@@ -1435,6 +1443,9 @@ void main() {
             float ssrMMx = max(ssrM.r, max(ssrM.g, ssrM.b));
             float ssrMAwan = smoothstep(SSR_AWAN_PUTIH - 0.08, SSR_AWAN_PUTIH, ssrMMn) * (1.0 - smoothstep(0.06, 0.14, ssrMMx - ssrMMn));
             float ssrMK = saturate(max(fr.x, SSR_METAL_MIN * metalAmt) * ssrM.a * smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrMD) * (1.0 - ssrMAwan) * SSR_METAL_KUAT);
+    #if SSR_METAL_DEBUG
+            ssrMK = 1.0;
+    #endif
             _finalColor.rgb = mix(_finalColor.rgb, ssrM.rgb, ssrMK);
         }
 #endif
