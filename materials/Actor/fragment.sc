@@ -1,9 +1,10 @@
-$input v_clipPosition, v_color0, v_fog, v_light, v_texcoord0, v_worldPos
+$input v_clipPosition, v_color0, v_fog, v_light, v_texcoord0, v_worldPos, v_shadow, v_sun, v_normal
 
 #include <bgfx_shader.sh>
 #include <MinecraftRenderer.Materials/ActorUtil.dragonh>
 #include <MinecraftRenderer.Materials/FogUtil.dragonh>
 #include <MinecraftRenderer.Materials/DitherUtil.dragonh>
+#include <ShadowMapFS.sh>
 
 uniform vec4 ColorBased;
 uniform vec4 ChangeColor;
@@ -360,6 +361,13 @@ void main() {
     }
 #endif
 
+#if defined(OPAQUE) || defined(ALPHA_TEST)
+    if (ShadowPass.x > 0.5) {
+        gl_FragColor = vec4(1.0, 1.0, 1.0, 0.0);
+        return;
+    }
+#endif
+
 #if defined(CHANGE_COLOR_MULTI)
     albedo = applyMultiColorChange(albedo, ChangeColor.rgb, MultiplicativeTintColor.rgb);
 #elif defined(CHANGE_COLOR)
@@ -381,6 +389,13 @@ void main() {
 #endif
 
     albedo.rgb = actorGrade(albedo.rgb, v_fog, v_clipPosition, v_light, v_worldPos);
+
+#if SM_AKTIF && (defined(OPAQUE) || defined(ALPHA_TEST))
+    if (v_shadow.w > 0.0) {
+        vec3 smLt = smLit(v_shadow, normalize(v_normal), normalize(v_sun), gl_FragCoord.xy);
+        albedo.rgb = mix(albedo.rgb, SM_GELAP, SM_KUAT * smGelap(smLt));
+    }
+#endif
     bool actorUdw = (FogControl.z >= 1.0) && actorDeteksiUdw(FogControl, v_fog, endFogAmt(v_fog) > 0.01);
     if (actorUdw) {
         albedo.rgb = actorUdwFog(albedo.rgb, v_fog, v_clipPosition, v_light, v_worldPos);
