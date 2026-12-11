@@ -194,7 +194,8 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_METAL_KUAT 1.0   // kekuatan pantulan ssr di metal
 #define SSR_METAL_MIN 0.25   // pantulan minimal ssr di metal
 #define SSR_METAL_JARAK 24.0 // jarak titik pantul dari permukaan metal (blok)
-#define SSR_METAL_DEBUG 1    // 1 = lantai metal menampilkan mentah isi frame sebelumnya (magenta = titik di belakang kamera), untuk tes. Set 0 setelah selesai
+#define SSR_METAL_DEBUG 0    // 1 = lantai metal menampilkan mentah isi frame sebelumnya (magenta = titik di belakang kamera), untuk tes. Set 0 setelah selesai
+#define SSR_METAL_SUMBER 0   // 0 = s_ScreenBuffer seperti air, 1 = s_PrevScreenBuffer (frame sebelumnya)
 #define SSR_METAL_PREV_VP 1  // 1 = frame sebelumnya diproyeksikan dengan u_prevViewProj (kompensasi putaran kamera), 0 = u_viewProj
 #define SSR_HUJAN_MATI 0.01  // SSR mati total kalau hujand di atas ini
 #define SSR_TEPI 0.3         // jarak pudar di tepi layar (0..1)
@@ -222,9 +223,15 @@ SAMPLER2D_AUTOREG(s_ScreenBuffer);
 #endif
 #if SSR_METAL_AKTIF && (defined(OPAQUE) || defined(ALPHA_TEST)) && !defined(SEASONS)
     #define SSR_METAL_ON 1
+    #if SSR_METAL_SUMBER
 SAMPLER2D_AUTOREG(s_PrevScreenBuffer);
+        #define SSR_METAL_TEX s_PrevScreenBuffer
+    #else
+SAMPLER2D_AUTOREG(s_ScreenBuffer);
+        #define SSR_METAL_TEX s_ScreenBuffer
+    #endif
 vec4 ssrMetal(vec3 wpos, vec3 R) {
-    #if SSR_METAL_PREV_VP
+    #if SSR_METAL_SUMBER && SSR_METAL_PREV_VP
     vec4 c = mul(u_prevViewProj, vec4(wpos + R * SSR_METAL_JARAK, 1.0));
     #else
     vec4 c = mul(u_viewProj, vec4(wpos + R * SSR_METAL_JARAK, 1.0));
@@ -244,7 +251,7 @@ vec4 ssrMetal(vec3 wpos, vec3 R) {
     float e = saturate(max(max(m.x, m.y), 0.0) / SSR_TEPI);
     e = 1.0 - e * e * (3.0 - 2.0 * e);
     vec2 f = clamp(1.0 - abs(1.0 - abs(uv)), 0.002, 0.998);
-    return vec4(texture2DLod(s_PrevScreenBuffer, f, 0.0).rgb, e);
+    return vec4(texture2DLod(SSR_METAL_TEX, f, 0.0).rgb, e);
 }
 #else
     #define SSR_METAL_ON 0
