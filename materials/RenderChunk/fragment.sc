@@ -279,11 +279,7 @@ SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #define GLOW_MALAM_TERBUKA 1.0
 #define GLOW_DASAR 0.25
 #define GLOW_TETAP 1.0
-#define GLOW_BLOOM_KUAT 2.0
-#define GLOW_HALO_AKTIF 1
-#define GLOW_HALO_KUAT 0.9
-#define GLOW_HALO_PX 1.6
-#define GLOW_HALO_JARAK 40.0
+#define GLOW_BLOOM_KUAT 1.6
 #define GLOW_BLOOM_MULAI 0.4
 #define GLOW_BLOOM_PUTIH 0.6
 //glow di nether
@@ -448,26 +444,6 @@ vec3 glowBloom(vec3 g) {
     float l = dot(g, vec3(0.299, 0.587, 0.114));
     float w = smoothstep(GLOW_BLOOM_MULAI, 1.0, l) * GLOW_BLOOM_PUTIH;
     return mix(g, vec3_splat(l * 1.15), w);
-}
-
-//halo
-vec3 glowHalo(bool sh, vec2 org, vec2 ext, vec2 loc, vec2 uv) {
-    vec3 acc = vec3(0.0, 0.0, 0.0);
-    vec2 atl = vec2(textureSize(s_MatTexture, 0));
-    for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.7853982;
-        float r = GLOW_HALO_PX * (1.0 + 0.7 * float(i - (i / 2) * 2));
-        vec2 d = vec2(cos(a), sin(a)) * r;
-        if (sh) {
-            vec2 l = clamp(loc + d / 16.0, vec2(0.0, 0.0), vec2(0.999, 0.999));
-            vec3 e = texture2DLod(s_MatTexture, org + (vec2(0.5, 0.5) + l * 0.5) * ext, 0.0).rgb;
-            acc += e * step(0.004, max(e.r, max(e.g, e.b)));
-        } else {
-            vec4 t = texture2DLod(s_MatTexture, uv + d / atl, 0.0);
-            acc += t.rgb * oreGlowCode(t.w);
-        }
-    }
-    return acc * 0.125;
 }
 
 float glowFactor(float lenK, float skyL, float wkS, float malamS) {
@@ -731,8 +707,6 @@ void main() {
     vec2 sheetLoc = vec2(0.0, 0.0);
     vec4 sheetData = vec4(0.0, 0.0, 0.0, 0.0);
     vec3 sheetEmi = vec3(0.0, 0.0, 0.0);
-    vec2 sheetOrgH = vec2(0.0, 0.0);
-    vec2 sheetExtH = vec2(0.0, 0.0);
     vec4 sheetNrm = vec4(0.5, 0.5, 1.0, 1.0);
 #if SHEET_AKTIF && defined(KODE_EXTRA) && (defined(OPAQUE) || defined(ALPHA_TEST))
     vec3 sheetNg = normalize(cross(dFdx(p.xyz), dFdy(p.xyz)));
@@ -747,8 +721,6 @@ void main() {
         vec2 sheetExt = vec2(SHEET_PX, SHEET_PX) / sheetAtlas;
         vec2 sheetOrg = v_texcoord0 - sheetLoc * sheetExt;
         uvS = sheetOrg + sheetLoc * 0.5 * sheetExt;
-        sheetOrgH = sheetOrg;
-        sheetExtH = sheetExt;
         sheetData = texture2DLod(s_MatTexture, sheetOrg + (vec2(0.0, 0.5) + sheetLoc * 0.5) * sheetExt, 0.0);
         sheetEmi = texture2DLod(s_MatTexture, sheetOrg + (vec2(0.5, 0.5) + sheetLoc * 0.5) * sheetExt, 0.0).rgb;
         sheetNrm = texture2DLod(s_MatTexture, sheetOrg + (NORMALMAP_SLICE + sheetLoc * 0.5) * sheetExt, 0.0);
@@ -1279,17 +1251,12 @@ void main() {
         if (v_ditheringAndMaskTinting.y > 0.5) {
             oreGlow = 0.0;
         }
-        float gf = glowFactor(lenKs, uv1.y, wk, malamd);
-        gf = mix(gf, glowNether(gf, lenKs, FogAndDistanceControl.z), nbNW);
         if (oreGlow > 0.0) {
+            float gf = glowFactor(lenKs, uv1.y, wk, malamd);
+            gf = mix(gf, glowNether(gf, lenKs, FogAndDistanceControl.z), nbNW);
             _finalColor.rgb = mix(_finalColor.rgb, oreTex.rgb * GLOW_DASAR, saturate(oreGlow * gf * GLOW_TETAP));
             _finalColor.rgb += glowBloom(oreTex.rgb * oreGlow * GLOW_INTENSITY * gf);
         }
-#if GLOW_HALO_AKTIF
-        if (v_ditheringAndMaskTinting.y < 0.5 && lenKs < GLOW_HALO_JARAK) {
-            _finalColor.rgb += glowBloom(glowHalo(sheetOn, sheetOrgH, sheetExtH, sheetLoc, uvS) * GLOW_HALO_KUAT * gf);
-        }
-#endif
     }
 
     //end
@@ -1455,17 +1422,12 @@ void main() {
     //glow
     {
         float oreGlow = oreGlowCode(oreTex.w);
-        float gf = glowFactor(lenKs, uv1.y, wk, malamd);
-        gf = mix(gf, glowNether(gf, lenKs, FogAndDistanceControl.z), nbNW);
         if (oreGlow > 0.0) {
+            float gf = glowFactor(lenKs, uv1.y, wk, malamd);
+            gf = mix(gf, glowNether(gf, lenKs, FogAndDistanceControl.z), nbNW);
             _finalColor.rgb = mix(_finalColor.rgb, oreTex.rgb * GLOW_DASAR, saturate(oreGlow * gf * GLOW_TETAP));
             _finalColor.rgb += glowBloom(oreTex.rgb * oreGlow * GLOW_INTENSITY * gf);
         }
-#if GLOW_HALO_AKTIF
-        if (v_ditheringAndMaskTinting.y < 0.5 && lenKs < GLOW_HALO_JARAK) {
-            _finalColor.rgb += glowBloom(glowHalo(sheetOn, sheetOrgH, sheetExtH, sheetLoc, uvS) * GLOW_HALO_KUAT * gf);
-        }
-#endif
     }
 
 #elif defined(TRANSPARENT)
