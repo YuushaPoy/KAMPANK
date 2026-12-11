@@ -185,6 +185,9 @@ uniform vec4 ViewPositionAndTime;
 #define SSR_KUAT 1.0         // kekuatan pantulan
 #define SSR_MIN 0.22         // pantulan minimal saat melihat tegak lurus
 #define SSR_JARAK 24.0       // jarak titik pantul dari permukaan air (blok)
+#define SSR_TINGGI_MODE 1   // 1 = titik pantul diambil di ketinggian tetap di atas air (pantulan tidak memanjang saat naik), 0 = jarak tetap
+#define SSR_TINGGI 10.0      // ketinggian titik pantul di atas air (blok)
+#define SSR_JARAK_MAKS 160.0 // jarak maksimal titik pantul (blok)
 #define SSR_TEPI 0.3         // jarak pudar di tepi layar (0..1)
 #define SSR_RIPPLE 0.3       // kekuatan riak di arah pantulan
 #define SSR_ALFA 0.8         // seberapa buram air ditambah di area pantulan
@@ -1584,7 +1587,12 @@ void main() {
                 float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
                 vec3 ssrNw = normalize(vec3(-ssrWx * SSR_RIPPLE, 1.0, -ssrWz * SSR_RIPPLE));
                 vec3 ssrRf = reflect(ssrRd, ssrNw);
-                vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * SSR_JARAK, 1.0));
+                #if SSR_TINGGI_MODE
+                float ssrT = min(SSR_TINGGI / max(ssrRf.y, 0.04), SSR_JARAK_MAKS);
+#else
+                float ssrT = SSR_JARAK;
+#endif
+                vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * ssrT, 1.0));
                 if (ssrC.w > 0.0) {
                     vec2 ssrUV = ssrC.xy / ssrC.w * 0.5 + 0.5;
     #if SSR_FLIP_Y
