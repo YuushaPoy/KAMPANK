@@ -183,11 +183,12 @@ uniform vec4 ViewPositionAndTime;
 //ssr murah: titik pantul diproyeksikan ke layar lalu ScreenBuffer dibaca di situ (tanpa depth)
 #define SSR_AKTIF 1
 #define SSR_KUAT 1.0         // kekuatan pantulan
-#define SSR_MIN 0.22         // pantulan minimal saat melihat tegak lurus
-#define SSR_JARAK 24.0       // jarak titik pantul dari permukaan air (blok)
+#define SSR_MIN 0.45         // pantulan minimal saat melihat tegak lurus
+#define SSR_FRESNEL_POW 3.0  // makin kecil pantulan makin terlihat di sudut tegak lurus
+#define SSR_JARAK 10.0       // jarak titik pantul dari permukaan air (blok)
 #define SSR_TEPI 0.3         // jarak pudar di tepi layar (0..1)
 #define SSR_RIPPLE 0.3       // kekuatan riak di arah pantulan
-#define SSR_ALFA 0.8         // seberapa buram air ditambah di area pantulan
+#define SSR_ALFA 1.0         // seberapa buram air ditambah di area pantulan
 #define SSR_TERTUTUP 1       // 1 = pantulan melemah kalau air tertutup atap/bayangan
 #define SSR_LANGIT_BUANG 1   // 1 = titik layar yang ada di atas garis horizon (langit dan awan) tidak dipantulkan oleh SSR
 #define SSR_LANGIT_LEMBUT 0.08 // lebar pudar di sekitar garis horizon
@@ -1614,7 +1615,7 @@ void main() {
                     float ssrAwan = smoothstep(SSR_AWAN_PUTIH - 0.08, SSR_AWAN_PUTIH, ssrMn) * (1.0 - smoothstep(0.06, 0.14, ssrMx - ssrMn));
                     ssrLangit *= smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrSkyD) * (1.0 - ssrAwan);
     #endif
-                    float ssrFr = max(pow(1.0 - NdotV, 5.0), SSR_MIN);
+                    float ssrFr = max(pow(1.0 - NdotV, SSR_FRESNEL_POW), SSR_MIN);
                     float ssrTutup = mix(1.0, saturate(uv1.y * 1.5), float(SSR_TERTUTUP));
                     float ssrK = ssrFr * ssrEdge * ssrTutup * ssrLangit * SSR_KUAT * (1.0 - hujand);
                     _finalColor.rgb = mix(_finalColor.rgb, ssrCol, ssrK);
