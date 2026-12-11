@@ -1143,8 +1143,8 @@ void main() {
         }
 
 #if SSR_METAL_ON
-        //ssr metal
-        if (N.y > -0.5 && !udw && metalAmt > 0.001) {
+        //ssr metal lantai
+        if (N.y > 0.5 && !udw && metalAmt > 0.001) {
             vec4 ssrM = ssrMetal(wp, Rm);
             float ssrMD = length(ssrM.rgb - fclr.rgb);
             float ssrMMn = min(ssrM.r, min(ssrM.g, ssrM.b));
@@ -1427,8 +1427,8 @@ void main() {
         }
 
 #if SSR_METAL_ON
-        //ssr metal
-        if (N.y > -0.5 && !udw && metalAmt > 0.001) {
+        //ssr metal lantai
+        if (N.y > 0.5 && !udw && metalAmt > 0.001) {
             vec4 ssrM = ssrMetal(wp, Rm);
             float ssrMD = length(ssrM.rgb - fclr.rgb);
             float ssrMMn = min(ssrM.r, min(ssrM.g, ssrM.b));
