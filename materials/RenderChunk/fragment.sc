@@ -353,73 +353,22 @@ vec3 tangentSumbu(vec3 nn) {
 }
 
 //normalmap
-float sunSpecMask(vec3 R, vec3 S, vec3 ax, float dist) {
-    float d = dot(R, S);
-    if (d <= 0.02) {
-        return 0.0;
-    }
-    vec3 v = normalize(cross(S, ax));
-    float a = dot(R, ax) / d;
-    float b = dot(R, v) / d;
-#if (1)
-    float sk = max(dist / (10.0), 0.3);
-    a *= sk;
-    b *= sk;
-#endif
-    float e = (0.06) * 0.45;
-    float w = e * (0.45) + 0.001;
-#if (1)
-    float rp = pow(pow(abs(a), (1.5)) + pow(abs(b), (1.5)), 1.0 / (1.5));
-    return 1.0 - smoothstep(e - w, e + w, rp * 0.7071);
-#else
-    return (1.0 - smoothstep(e - w, e + w, abs(a))) * (1.0 - smoothstep(e - w, e + w, abs(b)));
-#endif
-}
-
-float sunGlowProf(int i) {
-    vec4 q = (i < 4) ? vec4(0.0079, 0.0180, 0.0364, 0.0598) : ((i < 8) ? vec4(0.0880, 0.1246, 0.1610, 0.1993) : ((i < 12) ? vec4(0.2362, 0.2745, 0.3127, 0.3482) : vec4(0.3905, 0.4280, 0.4424, 0.4520)));
-    int k = i - (i / 4) * 4;
-    return (k == 0) ? q.x : ((k == 1) ? q.y : ((k == 2) ? q.z : q.w));
-}
-
-vec3 sunSpecTex(vec3 R, vec3 S, vec3 ax, float dist) {
-    float d = dot(R, S);
-    if (d <= 0.02) {
-        return vec3_splat(0.0);
-    }
-    vec3 v = normalize(cross(S, ax));
-    vec2 ab = vec2(dot(R, ax), dot(R, v)) / d;
-#if (1)
-    ab *= max(dist / (10.0), 0.3);
-#endif
-    vec2 uv = ab / (0.06) * 0.5 + 0.5;
-    if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
-        return vec3_splat(0.0);
-    }
-    ivec2 ip = ivec2(floor(uv * 32.0));
-    vec2 c = abs(vec2(ip) + 0.5 - 16.0);
-    float m = max(c.x, c.y);
-    if (m < 1.6) {
-        return vec3(1.0, 1.0, 0.851);
-    }
-    if (m < 2.6) {
-        return vec3(1.0, 1.0, 0.667);
-    }
-    if (m < 3.6) {
-        return vec3(1.0, 0.835, 0.290);
-    }
-    float g = sunGlowProf(min(ip.x, 31 - ip.x)) * sunGlowProf(min(ip.y, 31 - ip.y)) * (1.0);
-    return vec3(g, g, g * 0.25);
-}
-
-#if (0)
-#define SPEC_FN(R, S, A) sunSpecTex(R, S, A, lenWp)
-#else
-#define SPEC_FN(R, S, A) vec3_splat(sunSpecMask(R, S, A, lenWp))
-#endif
-
-vec3 specFresnel(vec3 fr, float amt) {
-    return max(fr, vec3_splat((0.75) * amt));
+vec3 ggxSunSpec(vec3 N, vec3 V, vec3 L, float roughness, vec3 F0) {
+    float NdotL = max(dot(N, L), 0.0);
+    float NdotV = max(dot(N, V), 0.001);
+    if (NdotL <= 0.0) return vec3_splat(0.0);
+    vec3 H = normalize(V + L);
+    float NdotH = max(dot(N, H), 0.0);
+    float VdotH = max(dot(V, H), 0.0);
+    float alpha = max(roughness * roughness, 0.002);
+    float alpha2 = alpha * alpha;
+    float denom = NdotH * NdotH * (alpha2 - 1.0) + 1.0;
+    float D = alpha2 / max(3.14159265 * denom * denom, 0.000001);
+    float Gv = (2.0 * NdotV) / (NdotV + sqrt(alpha2 + (1.0 - alpha2) * NdotV * NdotV));
+    float Gl = (2.0 * NdotL) / (NdotL + sqrt(alpha2 + (1.0 - alpha2) * NdotL * NdotL));
+    vec3 F = F0 + (vec3_splat(1.0) - F0) * pow(1.0 - VdotH, 5.0);
+    float spec = D * Gv * Gl * NdotL / max(4.0 * NdotV * NdotL, 0.0001);
+    return F * spec;
 }
 
 vec3 normalmapDecode(vec4 tex, float kuat) {
@@ -723,9 +672,8 @@ void main() {
     float winPola = mix(1.0, 0.5 + 0.5 * sin((p.x + p.z) * (1.5707963)), (0.6));
     float winAmt = winDusk * winFace * winSky * winPola * (0.45);
 #if (1)
-    vec3 specS = sunGlowDir();
+    vec3 specS = normalize(sunGlowDir());
     float specSunGate = smoothstep(-0.05, 0.05, specS.y);
-    vec3 specAx = normalize(vec3(0.7071, 0.0, 0.7071));
 #if (0)
     vec3 specCol = mix(vec3_splat(1.0), vec3(1.0, 0.65, 0.35), duskW) * (0.3);
 #else
@@ -876,7 +824,7 @@ void main() {
         _finalColor.rgb *= 1.0 - (0.5) * reliefGelap * fr.x;
 
 #if (1)
-        _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * specFresnel(fr, metalAmt) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(Nm, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1147,7 +1095,7 @@ void main() {
         }
 
 #if (1)
-        _finalColor.rgb += specCol * SPEC_FN(Rm, specS, specAx) * specFresnel(fr, metalAmt) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(Nm, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1254,7 +1202,7 @@ void main() {
             }
         }
 #if (1)
-        _finalColor.rgb += specCol * SPEC_FN(reflect(-V, N), specS, specAx) * specFresnel(fr, 1.0) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(N, V, specS, 0.12, vec3_splat(0.3)) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumRef, _finalColor.rgb, refAktif);
     }
@@ -1374,7 +1322,7 @@ void main() {
             float wRx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
             float wRz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
             vec3 Nw = normalize(vec3(-wRx, 0.06 / max((0.15), 0.001), -wRz));
-            vec3 spC = SPEC_FN(reflect(-V, Nw), specS, specAx);
+            vec3 spC = ggxSunSpec(Nw, V, specS, 0.045, f0);
             float spF = max(fresnel(vec3_splat(0.2), NdotV).x, (0.75));
             float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
 
