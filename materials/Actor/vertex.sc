@@ -18,7 +18,6 @@ uniform vec4 UVAnimation;
 uniform mat4 Bones[8];
 
 //fog actor
-#define ACTOR_NATIVE_FOG 0
 
 void main() {
     mat4 World = u_model[0];
@@ -43,7 +42,7 @@ void main() {
     vec4 position = jitterVertexPosition(worldPosition);
     float cameraDepth = position.z;
     float fogIntensity = calculateFogIntensity(cameraDepth, FogControl.z, FogControl.x, FogControl.y);
-    fogIntensity *= float(ACTOR_NATIVE_FOG);
+    fogIntensity *= float((0));
     vec4 fog = vec4(FogColor.rgb, fogIntensity);
 
 #if defined(DEPTH_ONLY) || defined(DEPTH_ONLY_OPAQUE) || defined(DEPTH_ONLY_ALPHA_TEST)

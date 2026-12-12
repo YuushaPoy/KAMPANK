@@ -7,19 +7,16 @@ $output v_color0, v_texcoord0, v_worldPos
 
 #include <bgfx_shader.sh>
 
-#define MATAHARI_PUTAR 1
-#define ORBIT_PUTAR 0.7853982
-
 vec3 orbitPutar(vec3 v) {
-    float oSin = sin(ORBIT_PUTAR);
-    float oCos = cos(ORBIT_PUTAR);
+    float oSin = sin((0.7853982));
+    float oCos = cos((0.7853982));
     v.xz = vec2(oCos * v.x + oSin * v.z, -oSin * v.x + oCos * v.z);
     return v;
 }
 
 void main() {
     vec3 lp = a_position;
-#if MATAHARI_PUTAR
+#if (1)
     float c = 0.70710678;
     lp.xz = vec2((lp.x - lp.z) * c, (lp.x + lp.z) * c);
 #endif

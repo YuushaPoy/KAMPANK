@@ -18,12 +18,6 @@ uniform vec4 OverlayColor;
 
 SAMPLER2D_AUTOREG(s_MatTexture);
 
-#define SHEET_HAND_AKTIF 1   // 0 = matikan perbaikan sheet di item tangan/ikon
-#define SHEET_PENANDA 249
-#define SHEET_PX 32.0
-
-
-//koordinat lokal sisi blok (0..1) dari t (interpolasi sudut kubus), dipetakan ke u/v lewat turunan uv
 vec2 sheetLocalT(vec3 t, vec2 uv) {
     vec3 dt = abs(dFdx(t)) + abs(dFdy(t));
     float mn = min(dt.x, min(dt.y, dt.z));
@@ -45,13 +39,13 @@ vec2 sheetLocalT(vec3 t, vec2 uv) {
 
 vec4 sampelSheet(vec2 uv, vec3 corner) {
     vec4 raw = texture2D(s_MatTexture, uv);
-#if SHEET_HAND_AKTIF
+#if (1)
     vec2 loc = sheetLocalT(corner, uv);
-    if (int(raw.w * 255.0 + 0.5) != SHEET_PENANDA) {
+    if (int(raw.w * 255.0 + 0.5) != (249)) {
         return raw;
     }
     vec2 at = vec2(textureSize(s_MatTexture, 0));
-    vec2 e = vec2(SHEET_PX, SHEET_PX) / at;
+    vec2 e = vec2((32.0), (32.0)) / at;
     vec2 o = uv - loc * e;
     vec4 a = texture2DLod(s_MatTexture, o + loc * 0.5 * e, 0.0);
     a.a = 1.0;
@@ -60,7 +54,6 @@ vec4 sampelSheet(vec2 uv, vec3 corner) {
     return raw;
 #endif
 }
-
 
 void main() {
 #if defined(DEPTH_ONLY_ALPHA_TEST)

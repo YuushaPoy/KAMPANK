@@ -6,41 +6,9 @@ SAMPLER2D_AUTOREG(s_NoiseTexture);
 uniform vec4 SkyColor;
 uniform vec4 ViewPositionAndTime;
 
-//Tweak
-#define STAR_SCALE      80.0
-#define STAR_DENSITY    0.90
-#define HORIZON_GLOW    0.85
-#define AURORA_POWER    1.3
-#define AURORA_SWIRL    2.2
-#define AURORA_PULL     1.2
-#define AURORA_RANGE    2.5
-#define AURORA_DRIFT    0.02
 // Black hole
-#define NL_BH_COL_LOW   vec3(0.45, 0.10, 1.00)
-#define NL_BH_COL_HIGH  vec3(2.40, 1.70, 3.00)
-#define NL_BH_DIST      3.0
-#define NL_BH_SPEED     0.9
-#define NL_BH_ARMS      2.5
-#define TWINKLE_SPEED   2.2
-#define TWINKLE_AMOUNT  0.45
-#define NL_BH_GLOW      0.6
-#define NL_BH_DIR       vec3(-0.6040, 0.7660, -0.2198)
-#define NL_BH_E1        vec3(-0.3420, 0.0, 0.9397)
-#define NL_BH_E2        vec3(0.7198, 0.6428, 0.2620)
 
 //Awan Bicubic
-#define NL_SKY_CLOUDS_NOISE_CELLS 16.0
-#define NL_SKY_CLOUDS_LAYERS 7
-#define NL_SKY_CLOUDS_LOD_Y 0.05
-#define NL_SKY_CLOUDS_SCALE 0.34
-#define NL_SKY_CLOUDS_DENSITY 1.15
-#define NL_SKY_CLOUDS_SPEED 1.0
-#define NL_SKY_CLOUDS_LAYER_SQUEEZE 0.05
-#define NL_SKY_CLOUDS_HORIZON_FADE 0.35
-#define NL_SKY_CLOUDS_EDGE_LO 0.10
-#define NL_SKY_CLOUDS_EDGE_HI 0.62
-#define CLOUD_COL      vec3(0.45, 0.32, 0.72)
-#define CLOUD_SKY_BASE vec3(0.13, 0.06, 0.26)
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -72,13 +40,13 @@ float p8(float x) {
 }
 
 vec4 renderBlackhole(vec3 vdir, float t) {
-    t *= NL_BH_SPEED;
+    t *= (0.9);
 
-    vec3 vd = vdir - NL_BH_DIR;
+    vec3 vd = vdir - (vec3(-0.6040, 0.7660, -0.2198));
     float nl = sin(15.0 * vd.x + t) * sin(15.0 * vd.y - t) * sin(15.0 * vd.z + t);
-    float a = atan2(dot(vd, NL_BH_E2) + 1e-6, dot(vd, NL_BH_E1));
+    float a = atan2(dot(vd, (vec3(0.7198, 0.6428, 0.2620))) + 1e-6, dot(vd, (vec3(-0.3420, 0.0, 0.9397))));
 
-    float d = NL_BH_DIST * length(vd + 0.003 * nl);
+    float d = (3.0) * length(vd + 0.003 * nl);
     float d0 = (0.6 - d) / 0.6;
     float dm0 = 1.0 - max(d0, 0.0);
 
@@ -96,9 +64,9 @@ vec4 renderBlackhole(vec3 vdir, float t) {
     float df = sin(3.0 * a - 4.0 * d + 24.0 * q * q + t);
     df *= 0.9 + 0.1 * sin(8.0 * a + d + 4.0 * t - 4.0 * df);
     float df2 = df * df;
-    bh *= 1.0 + NL_BH_ARMS * df2 * df2 * hole * max(1.0 - bh, 0.0);
+    bh *= 1.0 + (2.5) * df2 * df2 * hole * max(1.0 - bh, 0.0);
 
-    vec3 col = bh * 4.0 * mix(NL_BH_COL_LOW, NL_BH_COL_HIGH, min(bh, 1.0));
+    vec3 col = bh * 4.0 * mix((vec3(0.45, 0.10, 1.00)), (vec3(2.40, 1.70, 3.00)), min(bh, 1.0));
     return vec4(col, hole);
 }
 
@@ -107,13 +75,13 @@ float bsbeHash(float h) {
 }
 
 float bsbeVoronoi(vec2 pos) {
-    return texture2DLod(s_NoiseTexture, pos * (1.0 / NL_SKY_CLOUDS_NOISE_CELLS), 0.0).r;
+    return texture2DLod(s_NoiseTexture, pos * (1.0 / (16.0)), 0.0).r;
 }
 
 float bsbeFbm(vec2 pos, float pDens, float fTime, int nOct) {
     float sum = 0.0;
     float sDens = 1.0;
-    pos += fTime * 0.001 * NL_SKY_CLOUDS_SPEED;
+    pos += fTime * 0.001 * (1.0);
     for (int i = 0; i < 4; i++) {
         if (i < nOct) {
             sum += bsbeVoronoi(pos) * sDens * pDens;
@@ -122,42 +90,42 @@ float bsbeFbm(vec2 pos, float pDens, float fTime, int nOct) {
         }
         sDens *= 0.42;
         pos *= 2.3;
-        pos += fTime * 0.05 * NL_SKY_CLOUDS_SPEED;
+        pos += fTime * 0.05 * (1.0);
     }
     return clamp(1.0 - sum, 0.0, 1.0);
 }
 
 vec3 bsbeClouds(vec3 color, vec3 nPos, float fTime, vec3 cloudC, vec2 fragCoord) {
-    vec2 cloudP = (nPos.xz / nPos.y) * NL_SKY_CLOUDS_SCALE;
+    vec2 cloudP = (nPos.xz / nPos.y) * (0.34);
     cloudP -= cloudP * bsbeHash(fragCoord.x + fragCoord.y * 57.0) * 0.05;
 
-    float sDens = NL_SKY_CLOUDS_DENSITY;
-    float fade = smoothstep(0.0, NL_SKY_CLOUDS_HORIZON_FADE, nPos.y);
+    float sDens = (1.15);
+    float fade = smoothstep(0.0, (0.35), nPos.y);
 
-    float lodY = nPos.y / NL_SKY_CLOUDS_LOD_Y;
+    float lodY = nPos.y / (0.05);
     int nOct = int(step(1.0, lodY) + step(1.58, lodY) + step(2.5, lodY) + step(3.95, lodY));
     if (nOct > 0) {
-        for (int i = 0; i < NL_SKY_CLOUDS_LAYERS; i++) {
+        for (int i = 0; i < (7); i++) {
             float m = bsbeFbm(cloudP, sDens, fTime, nOct);
-            m = smoothstep(NL_SKY_CLOUDS_EDGE_LO, NL_SKY_CLOUDS_EDGE_HI, m);
+            m = smoothstep((0.10), (0.62), m);
             color = mix(color, cloudC, m * fade);
             sDens = max(sDens - 0.06, 0.6);
-            cloudP -= cloudP * NL_SKY_CLOUDS_LAYER_SQUEEZE;
+            cloudP -= cloudP * (0.05);
         }
     }
     return color;
 }
 
 vec3 bhWarp(vec3 d, float t) {
-    vec3 vd = d - NL_BH_DIR;
-    float k = exp(-length(vd) * AURORA_RANGE);
-    float ang = AURORA_SWIRL * k;
+    vec3 vd = d - (vec3(-0.6040, 0.7660, -0.2198));
+    float k = exp(-length(vd) * (2.5));
+    float ang = (2.2) * k;
     float cs = cos(ang);
     float sn = sin(ang);
-    vec2 c = vec2(dot(vd, NL_BH_E1), dot(vd, NL_BH_E2));
+    vec2 c = vec2(dot(vd, (vec3(-0.3420, 0.0, 0.9397))), dot(vd, (vec3(0.7198, 0.6428, 0.2620))));
     c = vec2(cs * c.x + sn * c.y, -sn * c.x + cs * c.y);
-    c *= 1.0 + AURORA_PULL * k * (1.0 + 0.12 * sin(t * 0.7));
-    return normalize(NL_BH_DIR + c.x * NL_BH_E1 + c.y * NL_BH_E2 + dot(vd, NL_BH_DIR) * NL_BH_DIR);
+    c *= 1.0 + (1.2) * k * (1.0 + 0.12 * sin(t * 0.7));
+    return normalize((vec3(-0.6040, 0.7660, -0.2198)) + c.x * (vec3(-0.3420, 0.0, 0.9397)) + c.y * (vec3(0.7198, 0.6428, 0.2620)) + dot(vd, (vec3(-0.6040, 0.7660, -0.2198))) * (vec3(-0.6040, 0.7660, -0.2198)));
 }
 
 void main() {
@@ -166,7 +134,6 @@ void main() {
     float time = ViewPositionAndTime.w;
     vec3 col = vec3(0.0, 0.0, 0.006);
 
-    //Semburat ungu
     float g = 1.0 - abs(d.y);
     float g2 = g * g;
     float glow = g2 * g2;
@@ -175,50 +142,46 @@ void main() {
     float ray = 0.65 * vnoise(az * 7.0 + 2.0) + 0.35 * (0.5 + 0.5 * sin(dot(az, vec2(23.0, 17.0))));
     vec3 gc = mix(vec3(0.40, 0.08, 0.72), vec3(0.66, 0.40, 0.95), smoothstep(0.0, 0.6, d.y));
     float rays = g2 * g * (0.25 + 0.75 * ray) * up * (1.0 - smoothstep(0.55, 0.95, d.y));
-    col += gc * (glow * 0.55 + rays * 0.8) * HORIZON_GLOW;
+    col += gc * (glow * 0.55 + rays * 0.8) * (0.85);
     col += vec3(0.10, 0.02, 0.18) * g2 * 0.30;
 
-    //Bintang
-    vec3 p = d * STAR_SCALE;
+    vec3 p = d * (80.0);
     float rad = clamp(length(fwidth(p)) * 0.75, 0.04, 0.25);
     vec3 cell = floor(p);
     float r = hash13(cell);
-    if (r >= STAR_DENSITY) {
+    if (r >= (0.90)) {
         vec3 sp = fract(r * vec3(1271.0, 3117.0, 747.0)) * 0.6 + 0.2;
         float star = smoothstep(rad, 0.0, length(p - cell - sp));
-        float bright = 0.45 + 0.55 * ((r - STAR_DENSITY) / (1.0 - STAR_DENSITY));
-        bright *= 1.0 - TWINKLE_AMOUNT * (0.5 + 0.5 * sin(time * TWINKLE_SPEED + fract(r * 577.0) * 6.2832));
+        float bright = 0.45 + 0.55 * ((r - (0.90)) / (1.0 - (0.90)));
+        bright *= 1.0 - (0.45) * (0.5 + 0.5 * sin(time * (2.2) + fract(r * 577.0) * 6.2832));
         vec3 starCol = mix(vec3(0.80, 0.85, 1.00), vec3(1.00, 0.82, 1.00), fract(r * 913.0));
         col += starCol * star * bright * 1.6 * (1.0 - glow * 0.8);
     }
 
-    //Aurora
     if (d.y > 0.05) {
         vec3 da = bhWarp(d, time);
         vec2 uv = da.xz / (max(da.y, 0.02) + 0.35);
         uv = vec2(0.825 * uv.x + 0.565 * uv.y, -0.565 * uv.x + 0.825 * uv.y);
-        uv.x += time * AURORA_DRIFT;
-        float bk = exp(-length(d - NL_BH_DIR) * AURORA_RANGE);
+        uv.x += time * (0.02);
+        float bk = exp(-length(d - (vec3(-0.6040, 0.7660, -0.2198))) * (2.5));
         float w = vnoise(uv * 0.9 + vec2(3.1, 1.7));
         float rb = 1.0 - abs(sin(uv.x * 1.7 + w * 5.0));
         float ribbon = rb * rb * rb;
         float streak = vnoise(vec2(uv.x * 6.0, uv.y * 0.6));
         float elev = smoothstep(0.10, 0.40, d.y) * (1.0 - 0.6 * smoothstep(0.65, 1.0, d.y));
         vec3 ac = mix(vec3(0.30, 0.08, 0.85), vec3(0.78, 0.38, 1.00), streak);
-        col += ac * ribbon * (0.5 + 0.5 * streak) * elev * (AURORA_POWER * 0.8) * (1.0 + 0.8 * bk);
+        col += ac * ribbon * (0.5 + 0.5 * streak) * elev * ((1.3) * 0.8) * (1.0 + 0.8 * bk);
     }
 
-    //Awan Bicubic di bawah
     if (d.y < 0.0) {
-        col += CLOUD_SKY_BASE * smoothstep(0.0, 0.12, -d.y);
-        col = bsbeClouds(col, vec3(d.x, -d.y, d.z), time, CLOUD_COL, gl_FragCoord.xy);
+        col += (vec3(0.13, 0.06, 0.26)) * smoothstep(0.0, 0.12, -d.y);
+        col = bsbeClouds(col, vec3(d.x, -d.y, d.z), time, (vec3(0.45, 0.32, 0.72)), gl_FragCoord.xy);
     }
 
-    //Black hole
-    if (dot(d, NL_BH_DIR) > 0.8) {
+    if (dot(d, (vec3(-0.6040, 0.7660, -0.2198))) > 0.8) {
         vec4 bh = renderBlackhole(d, time);
         col *= bh.a;
-        col += bh.rgb * NL_BH_GLOW;
+        col += bh.rgb * (0.6);
     }
 
     col = vec3_splat(1.0) - exp2(-2.164 * col);
