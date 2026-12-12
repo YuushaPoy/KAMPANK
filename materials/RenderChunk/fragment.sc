@@ -199,28 +199,6 @@ vec3 sunGlowDir() {
     return vec3(c * l.x + sn * l.z, l.y, -sn * l.x + c * l.z);
 }
 
-//glow
-vec3 sunGlowTerrain(vec3 rd, float jarak) {
-    vec3 sd = sunGlowDir();
-    float hl = length(rd.xz);
-    float sunHz = length(sd.xz);
-    vec2 sdn = sunHz > 0.0001 ? sd.xz / sunHz : vec2(1.0, 0.0);
-    float az = hl > 0.0001 ? dot(rd.xz / hl, sdn) : 0.0;
-    float sunAmt = max(dot(rd, sd), 0.0);
-    float sAmt = max(sunAmt, 0.0001);
-    float s2 = sAmt * sAmt;
-    float s4 = s2 * s2;
-    float s16 = s4 * s4;
-    float s64 = s16 * s16 * s16 * s16;
-    float sunsetF = clamp(1.0 - abs(sd.y) * 3.0, 0.0, 1.0);
-    float azPos = max(az * 0.5 + 0.5, 0.0001);
-    float band = exp(-abs(rd.y) * 6.0) * pow(azPos, 1.5) * sunsetF;
-    float w = band * 0.40 + s4 * 0.18 + s16 * 0.32 + s64 * 0.45;
-    w *= smoothstep(-0.20, 0.05, sd.y);
-    float jr = mix((0.45), 1.0, smoothstep(0.0, 1.0, jarak));
-    return mix((vec3(1.0, 0.95, 0.85)), (vec3(1.0, 0.55, 0.20)), sunsetF) * w * jr;
-}
-
 float glowFactor(float lenK, float skyL, float wkS, float malamS) {
     float fade = 1.0 - smoothstep(0.6, 1.0, lenK / FogAndDistanceControl.z);
     float naungan = 1.0 - smoothstep((0.55), (0.90), skyL);
@@ -698,18 +676,7 @@ void main() {
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.3, 1.1, 0.8)), sunFace * dusG);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(0.7, 0.72, 0.85)), sunDark * dusG);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.15, 1.0, 0.7)), duskW * (0.6) * soreWin);
-#if (1)
 
-    {
-        float sgGate = uv1.y * (1.0 - hujand) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - isudw);
-        vec3 sgC = sunGlowTerrain(normalize(wp), saturate(lenKs / FogAndDistanceControl.z)) * (0.55) * sgGate;
-#if (0)
-        _finalColor.rgb = vec3_splat(0.0) + sgC;
-#else
-        _finalColor.rgb += sgC;
-#endif
-    }
-#endif
     _finalColor.xyz += _finalColor.xyz * (vec3(1.0, 0.62, 0.28)) * winAmt;
     _finalColor.xyz = mix(_finalColor.xyz, vec3(1.0, 0.0, 0.0), sunFace * sunDbg);
     _finalColor.xyz = mix(_finalColor.xyz, vec3(0.0, 0.0, 1.0), sunDark * sunDbg);
@@ -1008,18 +975,7 @@ void main() {
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.3, 1.1, 0.8)), sunFace * dusG);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(0.7, 0.72, 0.85)), sunDark * dusG);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.15, 1.0, 0.7)), duskW * (0.6) * soreWin);
-#if (1)
 
-    {
-        float sgGate = uv1.y * (1.0 - hujand) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - isudw);
-        vec3 sgC = sunGlowTerrain(normalize(wp), saturate(lenKs / FogAndDistanceControl.z)) * (0.55) * sgGate;
-#if (0)
-        _finalColor.rgb = vec3_splat(0.0) + sgC;
-#else
-        _finalColor.rgb += sgC;
-#endif
-    }
-#endif
     _finalColor.xyz += _finalColor.xyz * (vec3(1.0, 0.62, 0.28)) * winAmt;
     _finalColor.xyz = mix(_finalColor.xyz, vec3(1.0, 0.0, 0.0), sunFace * sunDbg);
     _finalColor.xyz = mix(_finalColor.xyz, vec3(0.0, 0.0, 1.0), sunDark * sunDbg);
