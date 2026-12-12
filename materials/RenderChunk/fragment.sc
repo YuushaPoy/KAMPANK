@@ -354,9 +354,9 @@ vec3 tangentSumbu(vec3 nn) {
 
 //sun texture
 #define SPEC_TEX 1
-#define SPEC_TEX_SKALA 1.85
-#define SPEC_TEX_MIN 0.012
-#define SPEC_TEX_MAX 0.06
+#define SPEC_TEX_SKALA 4.0
+#define SPEC_TEX_MIN 0.05
+#define SPEC_TEX_MAX 0.12
 
 float sunGlowProf(int i) {
     vec4 q = (i < 4) ? vec4(0.0079, 0.0180, 0.0364, 0.0598) : ((i < 8) ? vec4(0.0880, 0.1246, 0.1610, 0.1993) : ((i < 12) ? vec4(0.2362, 0.2745, 0.3127, 0.3482) : vec4(0.3905, 0.4280, 0.4424, 0.4520)));
