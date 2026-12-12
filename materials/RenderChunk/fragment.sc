@@ -185,7 +185,7 @@ uniform vec4 GameTimeOfDay;
 #define SSR_AKTIF 1
 #define SSR_METAL_AKTIF 1
 #define SSR_METAL_KUAT 0.75       // kekuatan SSR pada lantai metalik
-#define SSR_METAL_JARAK 4.0      // jarak proyeksi pantulan dalam unit world
+#define SSR_METAL_JARAK 1.0      // jarak proyeksi pantulan dalam unit world
 #define SSR_METAL_MIN 0.45        // pantulan minimum agar refleksi terlihat saat melihat lantai dari atas
 
 #define SSR_KUAT 1.0         // kekuatan pantulan
