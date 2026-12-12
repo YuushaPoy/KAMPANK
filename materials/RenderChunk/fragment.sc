@@ -47,6 +47,9 @@ SAMPLER2D_AUTOREG(s_LightMapTexture);
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
     #endif
 #endif
+#if defined(OPAQUE) && !defined(SEASONS)
+SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
+#endif
 #if defined(SEASONS)
 SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #endif
@@ -201,8 +204,10 @@ float screenSunRays(vec2 screenUV, vec2 sunUV) {
         sampleUV += rayStep;
         vec2 uv = clamp(sampleUV, vec2(0.002, 0.002), vec2(0.998, 0.998));
         vec3 sampleColor = texture2DLod(s_ScreenBuffer, uv, 0.0).rgb;
+        float sceneDepth = texture2DLod(s_SceneDepthBuffer, uv, 0.0).r;
+        float skyVisibility = smoothstep(0.9995, 1.0, sceneDepth);
         float brightness = dot(sampleColor, vec3(0.2126, 0.7152, 0.0722));
-        illumination += max(brightness - 0.58, 0.0) * weight;
+        illumination += max(brightness - 0.58, 0.0) * skyVisibility * weight;
         weight *= 0.86;
     }
     return illumination * (1.0 / 8.0);
