@@ -723,21 +723,15 @@ void main() {
     float winPola = mix(1.0, 0.5 + 0.5 * sin((p.x + p.z) * (1.5707963)), (0.6));
     float winAmt = winDusk * winFace * winSky * winPola * (0.45);
 #if (1)
-    float specY = mix((0.85), (0.12), duskW);
-    float specH = sqrt(max(1.0 - specY * specY, 0.0));
-
-    float specSide = sunSide * smoothstep((0.05), (0.3), duskW);
-    vec3 specS = normalize(vec3(0.7071 * specSide * specH, specY, -0.7071 * specSide * specH));
-    if (dot((vec3(0.0, 0.0, 0.0)), (vec3(0.0, 0.0, 0.0))) > 0.01) {
-        specS = normalize((vec3(0.0, 0.0, 0.0)));
-    }
+    vec3 specS = sunGlowDir();
+    float specSunGate = smoothstep(-0.05, 0.05, specS.y);
     vec3 specAx = normalize(vec3(0.7071, 0.0, 0.7071));
 #if (0)
     vec3 specCol = mix(vec3_splat(1.0), vec3(1.0, 0.65, 0.35), duskW) * (0.3);
 #else
     vec3 specCol = mix(vec3(1.0, 0.95, 0.8), vec3(1.0, 0.6, 0.25), duskW) * (0.3);
 #endif
-    float specGate = smoothstep(0.15, 0.6, wk);
+    float specGate = smoothstep(0.15, 0.6, wk) * specSunGate;
 #endif
     float soreHujan = (1.0 - smoothstep(0.0, 0.35, hujand)) * smoothstep(0.05, 0.2, max(fclr.r, max(fclr.g, fclr.b)) - min(fclr.r, min(fclr.g, fclr.b)));
     float soreWin = smoothstep((0.35), (0.9), 4.0 * wk * (1.0 - wk)) * soreHujan;
