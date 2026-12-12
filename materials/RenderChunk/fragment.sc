@@ -199,7 +199,7 @@ float screenSunRays(vec2 screenUV, vec2 sunUV) {
     float weight = 1.0;
     for (int i = 0; i < 8; i++) {
         sampleUV += rayStep;
-        vec2 uv = clamp(sampleUV, vec2(0.002), vec2(0.998));
+        vec2 uv = clamp(sampleUV, vec2(0.002, 0.002), vec2(0.998, 0.998));
         vec3 sampleColor = texture2DLod(s_ScreenBuffer, uv, 0.0).rgb;
         float brightness = dot(sampleColor, vec3(0.2126, 0.7152, 0.0722));
         illumination += max(brightness - 0.58, 0.0) * weight;
