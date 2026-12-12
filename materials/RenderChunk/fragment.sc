@@ -10,7 +10,7 @@ uniform vec4 FogAndDistanceControl;
 #define UDW_FOG_MAX   1.0
 #define METAL_GAIN 2.5  // pengali kekuatan metal blok sheet (1.0 = asli). naikkan kalau terlalu lemah
 #define METAL_SHADOW_KUAT 1.0  // 1.0 = metal mati total di bayangan (asli), 0.0 = bayangan tidak mematikan metal
-#define METAL_DEBUG 2  // DIAGNOSTIC: grayscale shows metalAktif strength
+#define METAL_DEBUG 4  // DIAGNOSTIC: SSR projection and sampled screen-buffer color
 #define SHEET_AKTIF 1   // 0 = matikan seluruh blok sheet (tes bisect)
 #define SHEET_PENANDA 249
 #define SHEET_PX 32.0
@@ -1239,6 +1239,26 @@ void main() {
     {
         float dbgA = oreTex.w * 255.0;
         _finalColor.rgb = (dbgA > 254.5) ? vec3(0.0, 1.0, 0.0) : ((abs(dbgA - 250.0) < 0.5) ? vec3(1.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0));
+    }
+#elif METAL_DEBUG == 4
+    if (metalic && metalAktif > 0.001 && N.y > 0.5) {
+        vec3 dbgRd = normalize(wp);
+        vec3 dbgRf = reflect(dbgRd, NmR);
+        vec4 dbgC = mul(u_viewProj, vec4(wp + dbgRf * SSR_METAL_JARAK, 1.0));
+        if (dbgC.w <= 0.0) {
+            _finalColor.rgb = vec3(1.0, 0.0, 0.0); // projection rejected
+        } else {
+            vec2 dbgUV = dbgC.xy / dbgC.w * 0.5 + 0.5;
+#if SSR_FLIP_Y
+            dbgUV.y = 1.0 - dbgUV.y;
+#endif
+            if (dbgUV.x < 0.0 || dbgUV.x > 1.0 || dbgUV.y < 0.0 || dbgUV.y > 1.0) {
+                _finalColor.rgb = vec3(1.0, 1.0, 0.0); // projected outside screen
+            } else {
+                vec2 dbgF = clamp(1.0 - abs(1.0 - abs(dbgUV)), 0.002, 0.998);
+                _finalColor.rgb = texture2DLod(s_ScreenBuffer, dbgF, 0.0).rgb; // sampled screen buffer
+            }
+        }
     }
 #endif
 
