@@ -47,6 +47,9 @@ SAMPLER2D_AUTOREG(s_LightMapTexture);
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
     #endif
 #endif
+#if defined(OPAQUE) && !defined(SEASONS)
+SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
+#endif
 #if defined(SEASONS)
 SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #endif
@@ -201,8 +204,10 @@ float screenSunRays(vec2 screenUV, vec2 sunUV) {
         sampleUV += rayStep;
         vec2 uv = clamp(sampleUV, vec2(0.002, 0.002), vec2(0.998, 0.998));
         vec3 sampleColor = texture2DLod(s_ScreenBuffer, uv, 0.0).rgb;
+        float sceneDepth = texture2DLod(s_SceneDepthBuffer, uv, 0.0).r;
+        float skyVisibility = smoothstep(0.9995, 1.0, sceneDepth);
         float brightness = dot(sampleColor, vec3(0.2126, 0.7152, 0.0722));
-        illumination += max(brightness - 0.58, 0.0) * weight;
+        illumination += max(brightness - 0.58, 0.0) * skyVisibility * weight;
         weight *= 0.86;
     }
     return illumination * (1.0 / 8.0);
@@ -1451,7 +1456,7 @@ void main() {
         vec4 raySunClip = mul(u_viewProj, vec4(wp + raySunDir * (1000.0), 1.0));
         if (raySunClip.w > 0.0) {
             vec2 raySunUV = raySunClip.xy / raySunClip.w * 0.5 + 0.5;
-            vec2 rayScreenSize = vec2(textureSize(s_ScreenBuffer, 0));
+            vec2 rayScreenSize = vec2(textureSize(s_SceneDepthBuffer, 0));
             vec2 rayScreenUV = gl_FragCoord.xy / max(rayScreenSize, vec2_splat(1.0));
             float rayDay = smoothstep(-0.08, 0.12, raySunDir.y);
             float rayWeather = 1.0 - hujand * 0.85;
