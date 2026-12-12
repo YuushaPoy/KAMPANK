@@ -184,9 +184,9 @@ uniform vec4 GameTimeOfDay;
 //ssr murah: titik pantul diproyeksikan ke layar lalu ScreenBuffer dibaca di situ (tanpa depth)
 #define SSR_AKTIF 1
 #define SSR_METAL_AKTIF 1
-#define SSR_METAL_KUAT 0.35       // kekuatan SSR pada lantai metalik
+#define SSR_METAL_KUAT 0.75       // kekuatan SSR pada lantai metalik
 #define SSR_METAL_JARAK 18.0      // jarak proyeksi pantulan dalam unit world
-#define SSR_METAL_MIN 0.10        // pantulan minimum supaya lantai tetap sedikit reflektif
+#define SSR_METAL_MIN 0.45        // pantulan minimum agar refleksi terlihat saat melihat lantai dari atas
 
 #define SSR_KUAT 1.0         // kekuatan pantulan
 #define SSR_MIN 0.45         // pantulan minimal saat melihat tegak lurus
@@ -1168,7 +1168,7 @@ void main() {
                                  * (1.0 - smoothstep(0.06, 0.14, ssrMx - ssrMn));
                     ssrLangit *= smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrSkyD) * (1.0 - ssrAwan);
 #endif
-                    float ssrFr = max(pow(1.0 - NdotVm, SSR_FRESNEL_POW), SSR_METAL_MIN);
+                    float ssrFr = mix(SSR_METAL_MIN, 1.0, pow(1.0 - NdotVm, SSR_FRESNEL_POW));
                     float ssrK = ssrFr * ssrEdge * ssrLangit * SSR_METAL_KUAT * metalAmt;
                     _finalColor.rgb = mix(_finalColor.rgb, ssrCol, saturate(ssrK));
                 }
