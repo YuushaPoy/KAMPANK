@@ -10,7 +10,7 @@ uniform vec4 FogAndDistanceControl;
 #define UDW_FOG_MAX   1.0
 #define METAL_GAIN 2.5  // pengali kekuatan metal blok sheet (1.0 = asli). naikkan kalau terlalu lemah
 #define METAL_SHADOW_KUAT 1.0  // 1.0 = metal mati total di bayangan (asli), 0.0 = bayangan tidak mematikan metal
-#define METAL_DEBUG 0  // 0=off, 1=blok terdeteksi metal jadi magenta, 2=metalAktif (putih=aktif, hitam=dimatikan), 3=alpha terbaca: hijau=255, magenta=250, merah=lainnya
+#define METAL_DEBUG 1  // DIAGNOSTIC: magenta means metallic material detection succeeded
 #define SHEET_AKTIF 1   // 0 = matikan seluruh blok sheet (tes bisect)
 #define SHEET_PENANDA 249
 #define SHEET_PX 32.0
