@@ -41,6 +41,7 @@ uniform vec4 GameTimeOfDay;
 //ssr murah: titik pantul diproyeksikan ke layar lalu ScreenBuffer dibaca di situ (tanpa depth)
 
 SAMPLER2D_AUTOREG(s_MatTexture);
+SAMPLER2D_AUTOREG(s_SunMoonTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
 #if (defined(TRANSPARENT) || defined(OPAQUE)) && !defined(SEASONS)
     #if (1)
@@ -353,6 +354,19 @@ vec3 tangentSumbu(vec3 nn) {
 }
 
 //normalmap
+vec4 sunTextureShape(vec3 N, vec3 V, vec3 L) {
+    vec3 R = normalize(reflect(-V, N));
+    vec3 axis = normalize(L);
+    vec3 refUp = abs(axis.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 right = normalize(cross(refUp, axis));
+    vec3 up = normalize(cross(axis, right));
+    vec2 uv = vec2(dot(R, right), dot(R, up)) * 3.0 + 0.5;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+        return vec4_splat(0.0);
+    }
+    return texture2D(s_SunMoonTexture, uv);
+}
+
 vec3 ggxSunSpec(vec3 N, vec3 V, vec3 L, float roughness, vec3 F0) {
     float NdotL = max(dot(N, L), 0.0);
     float NdotV = max(dot(N, V), 0.001);
@@ -673,13 +687,13 @@ void main() {
     float winAmt = winDusk * winFace * winSky * winPola * (0.45);
 #if (1)
     vec3 specS = normalize(sunGlowDir());
-    float specSunGate = smoothstep(-0.05, 0.05, specS.y);
+    
 #if (0)
     vec3 specCol = mix(vec3_splat(1.0), vec3(1.0, 0.65, 0.35), duskW) * (0.3);
 #else
     vec3 specCol = mix(vec3(1.0, 0.95, 0.8), vec3(1.0, 0.6, 0.25), duskW) * (0.3);
 #endif
-    float specGate = smoothstep(0.15, 0.6, wk) * specSunGate;
+    float specGate = smoothstep(-0.25, -0.12, specS.y);
 #endif
     float soreHujan = (1.0 - smoothstep(0.0, 0.35, hujand)) * smoothstep(0.05, 0.2, max(fclr.r, max(fclr.g, fclr.b)) - min(fclr.r, min(fclr.g, fclr.b)));
     float soreWin = smoothstep((0.35), (0.9), 4.0 * wk * (1.0 - wk)) * soreHujan;
@@ -824,7 +838,8 @@ void main() {
         _finalColor.rgb *= 1.0 - (0.5) * reliefGelap * fr.x;
 
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(Nm, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
+        vec4 sunShapeMetal = sunTextureShape(Nm, V, specS);
+        _finalColor.rgb += specCol * sunShapeMetal.rgb * sunShapeMetal.a * ggxSunSpec(Nm, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1202,7 +1217,8 @@ void main() {
             }
         }
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(N, V, specS, 0.12, vec3_splat(0.3)) * specGate;
+        vec4 sunShapeGlass = sunTextureShape(N, V, specS);
+        _finalColor.rgb += specCol * sunShapeGlass.rgb * sunShapeGlass.a * ggxSunSpec(N, V, specS, 0.12, vec3_splat(0.3)) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumRef, _finalColor.rgb, refAktif);
     }
@@ -1322,7 +1338,8 @@ void main() {
             float wRx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
             float wRz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
             vec3 Nw = normalize(vec3(-wRx, 0.06 / max((0.15), 0.001), -wRz));
-            vec3 spC = ggxSunSpec(Nw, V, specS, 0.045, f0);
+            vec4 sunShapeWater = sunTextureShape(Nw, V, specS);
+            vec3 spC = ggxSunSpec(Nw, V, specS, 0.045, f0) * sunShapeWater.rgb * sunShapeWater.a;
             float spF = max(fresnel(vec3_splat(0.2), NdotV).x, (0.75));
             float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
 
