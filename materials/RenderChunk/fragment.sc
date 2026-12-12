@@ -202,7 +202,8 @@ uniform vec4 GameTimeOfDay;
 #define SSR_ALFA 1.0         // seberapa buram air ditambah di area pantulan
 #define SSR_TERTUTUP 1       // 1 = pantulan melemah kalau air tertutup atap/bayangan
 #define SSR_LANGIT_BUANG 1   // 1 = titik layar yang ada di atas garis horizon (langit dan awan) tidak dipantulkan oleh SSR
-#define SSR_LANGIT_LEMBUT 0.08 // lebar pudar di sekitar garis horizon#define SSR_LANGIT_GESER 0.04  // titik yang kurang dari ini di bawah horizon juga dibuang (awan dekat horizon)
+#define SSR_LANGIT_LEMBUT 0.08 // lebar pudar di sekitar garis horizon
+#define SSR_LANGIT_GESER 0.04  // titik yang kurang dari ini di bawah horizon juga dibuang (awan dekat horizon)
 #define SSR_WARNA_BUANG 1    // 1 = piksel yang warnanya mirip langit/kabut atau awan putih tidak dipantulkan
 #define SSR_WARNA_FOG 0.14   // jarak warna ke fog color yang dianggap langit
 #define SSR_AWAN_PUTIH 0.82  // piksel dengan semua channel di atas ini dan hampir tanpa warna dianggap awan
@@ -401,6 +402,7 @@ float bayer8(vec2 a) {
 vec3 fresnel(vec3 f0, float NdotV) {
     return f0 + (1.0 - f0) * pow(saturate(1.0 - NdotV), 5.0);
 }
+
 float genangan(vec2 q) {
     vec2 g = q / 4.0;
     vec2 id = floor(g);
@@ -600,6 +602,7 @@ float godRayFog(vec3 pp, vec3 ww, vec2 fc) {
 }
 #endif // ALPHA_TEST || OPAQUE || TRANSPARENT
 #endif // KODE_EXTRA
+
 //cotangent
 vec3 cotangent_frame(vec3 N, vec3 normalmap) {
     float a = abs(N.y) + N.z;
@@ -799,7 +802,8 @@ void main() {
         if (abs(v_color0.g - v_color0.r) < 0.002) {
             float ao = mix(0.55, 0.8, smoothstep(0.3, 0.7, v_color0.g));
             float terbuka = smoothstep(0.55, 0.9, v_lightmapUV.y);
-            terbuka = max(terbuka, step(FogAndDistanceControl.x, 0.00999) * (1.0 - endFogAmt(v_fog)));            ao = mix(0.8, ao, terbuka);
+            terbuka = max(terbuka, step(FogAndDistanceControl.x, 0.00999) * (1.0 - endFogAmt(v_fog)));
+            ao = mix(0.8, ao, terbuka);
             _aoMul = vec3_splat(ao);
         }
         diffuse.rgb *= _aoMul;
@@ -998,7 +1002,8 @@ void main() {
     float sunDbg = step(0.5, SUN_DEBUG) * (1.0 - step(1.5, SUN_DEBUG));
     //cahaya jendela
     float winDusk = pow(max(min(1.0 - FogColor.b * 1.2, 1.0), 0.0), 0.5) * fogA * twiGate;
-    float winFace = saturate(max(max(sunSide * N.x, -sunSide * N.z), N.y * 0.8));    float winSky = smoothstep(WIN_SKY_A, WIN_SKY_B, uv1.y) * (1.0 - smoothstep(WIN_ATAS_A, WIN_ATAS_B, uv1.y));
+    float winFace = saturate(max(max(sunSide * N.x, -sunSide * N.z), N.y * 0.8));
+    float winSky = smoothstep(WIN_SKY_A, WIN_SKY_B, uv1.y) * (1.0 - smoothstep(WIN_ATAS_A, WIN_ATAS_B, uv1.y));
     float winPola = mix(1.0, 0.5 + 0.5 * sin((p.x + p.z) * WIN_POLA_K), WIN_POLA);
     float winAmt = winDusk * winFace * winSky * winPola * WIN_KUAT;
 #if SPEC_SUN_AKTIF
@@ -1238,7 +1243,8 @@ void main() {
 #endif
 
     //hujan
-    if (!(udw && nether && akhir)) {        _finalColor.rgb += vec3(-0.2, -0.1, -0.05) * dudan * (1.0 - malamd);
+    if (!(udw && nether && akhir)) {
+        _finalColor.rgb += vec3(-0.2, -0.1, -0.05) * dudan * (1.0 - malamd);
 
         //genangan
         if (hujand > 0.0) {
@@ -1437,7 +1443,8 @@ void main() {
         metalic = false;
     }
     float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - METAL_SHADOW_KUAT * shadow / 0.65) * mix(1.0, 1.0 - shadowRaw, float(REF_TERTUTUP_HILANG));
-    if (metalic && metalAktif > 0.001) {        vec3 sebelumMetal = _finalColor.rgb;
+    if (metalic && metalAktif > 0.001) {
+        vec3 sebelumMetal = _finalColor.rgb;
 
         //normalmap
         vec3 Nm = N;
@@ -1636,6 +1643,7 @@ void main() {
         //transparansi air
         _finalColor.a = lenWp / 15.0;
         _finalColor.a *= 1.5;
+
         //wave air
         _finalColor.rgb += wave * 0.1 * vec3(0.3, 0.5, 1.0) * 0.7 * malamd;
         _finalColor.rgb += wave * 0.1 * vec3_splat(1.0) * 0.3 * hujand;
@@ -1835,7 +1843,8 @@ void main() {
                     vec3 ssrUR = reflect(snellV, ssrUN);
                     vec4 ssrUC = mul(u_viewProj, vec4(wp + ssrUR * SSR_UDW_JARAK, 1.0));
                     if (ssrUC.w > 0.0) {
-                        vec2 ssrUV = ssrUC.xy / ssrUC.w * 0.5 + 0.5;        #if SSR_FLIP_Y
+                        vec2 ssrUV = ssrUC.xy / ssrUC.w * 0.5 + 0.5;
+        #if SSR_FLIP_Y
                         ssrUV.y = 1.0 - ssrUV.y;
         #endif
                         vec2 ssrUM = max(-ssrUV, ssrUV - 1.0);
