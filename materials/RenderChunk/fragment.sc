@@ -191,6 +191,7 @@ vec3 glowBloom(vec3 g) {
     return mix(g, vec3_splat(l * 1.15), w);
 }
 
+#if defined(OPAQUE) && !defined(SEASONS)
 float screenSunRays(vec2 screenUV, vec2 sunUV) {
     vec2 rayStep = (sunUV - screenUV) * (1.0 / 8.0);
     vec2 sampleUV = screenUV;
@@ -206,6 +207,7 @@ float screenSunRays(vec2 screenUV, vec2 sunUV) {
     }
     return illumination * (1.0 / 8.0);
 }
+#endif
 
 vec3 sunGlowDir() {
     float a = 6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0);
