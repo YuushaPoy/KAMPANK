@@ -191,6 +191,22 @@ vec3 glowBloom(vec3 g) {
     return mix(g, vec3_splat(l * 1.15), w);
 }
 
+float screenSunRays(vec2 screenUV, vec2 sunUV) {
+    vec2 rayStep = (sunUV - screenUV) * (1.0 / 8.0);
+    vec2 sampleUV = screenUV;
+    float illumination = 0.0;
+    float weight = 1.0;
+    for (int i = 0; i < 8; i++) {
+        sampleUV += rayStep;
+        vec2 uv = clamp(sampleUV, vec2(0.002), vec2(0.998));
+        vec3 sampleColor = texture2DLod(s_ScreenBuffer, uv, 0.0).rgb;
+        float brightness = dot(sampleColor, vec3(0.2126, 0.7152, 0.0722));
+        illumination += max(brightness - 0.58, 0.0) * weight;
+        weight *= 0.86;
+    }
+    return illumination * (1.0 / 8.0);
+}
+
 vec3 sunGlowDir() {
     float a = 6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0);
     vec3 l = vec3(-sin(a), cos(a), 0.0);
@@ -1424,6 +1440,25 @@ void main() {
     _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(0.8, 0.8, 0.8, 1.0)), Apa * saturate(length(-wp) / (20.0))), hujand);
     if (udw) {
         _finalColor.rgb = mix(_finalColor.rgb, udwFogCol, udwFog(lenWp));
+    }
+#endif
+
+#if defined(OPAQUE)
+    if (!udw && !akhir && !nether) {
+        vec3 raySunDir = normalize(sunGlowDir());
+        vec4 raySunClip = mul(u_viewProj, vec4(wp + raySunDir * (1000.0), 1.0));
+        if (raySunClip.w > 0.0) {
+            vec2 raySunUV = raySunClip.xy / raySunClip.w * 0.5 + 0.5;
+            vec2 rayScreenSize = vec2(textureSize(s_ScreenBuffer, 0));
+            vec2 rayScreenUV = gl_FragCoord.xy / max(rayScreenSize, vec2_splat(1.0));
+            float rayDay = smoothstep(-0.08, 0.12, raySunDir.y);
+            float rayWeather = 1.0 - hujand * 0.85;
+            float raySky = smoothstep(0.45, 0.9, uv1.y);
+            float rayMask = step(0.0, raySunUV.x) * step(raySunUV.x, 1.0)
+                * step(0.0, raySunUV.y) * step(raySunUV.y, 1.0);
+            float rayAmount = screenSunRays(rayScreenUV, raySunUV) * rayDay * rayWeather * raySky * rayMask * 0.16;
+            _finalColor.rgb += vec3(1.0, 0.82, 0.58) * rayAmount;
+        }
     }
 #endif
 
