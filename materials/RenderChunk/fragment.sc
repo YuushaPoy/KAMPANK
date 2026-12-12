@@ -10,7 +10,7 @@ uniform vec4 FogAndDistanceControl;
 
 //normalmap metalic
 
-//specular matahari persegi (pantulan matahari ala Minecraft di metal, kaca, es, air)
+//specular matahari dari tekstur SunMoon Minecraft (register 4)
 //nether (gaya crimson: merah, fog tebal, cahaya hangat)
 
 //coloring: warna dominan dan saturasi (0 = semua senada, 1 = warna asli texture)
