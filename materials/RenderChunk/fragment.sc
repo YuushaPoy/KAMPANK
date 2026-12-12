@@ -1110,7 +1110,8 @@ void main() {
         }
 
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(Nm, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
+        vec4 sunShapeMetal = sunTextureShape(Nm, V, specS);
+        _finalColor.rgb += specCol * sunShapeMetal.rgb * sunShapeMetal.a * ggxSunSpec(Nm, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
