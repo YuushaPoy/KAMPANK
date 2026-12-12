@@ -184,9 +184,9 @@ uniform vec4 GameTimeOfDay;
 //ssr murah: titik pantul diproyeksikan ke layar lalu ScreenBuffer dibaca di situ (tanpa depth)
 #define SSR_AKTIF 1
 #define SSR_METAL_AKTIF 1
-#define SSR_METAL_KUAT 0.75       // kekuatan SSR pada lantai metalik
-#define SSR_METAL_JARAK 1.0      // jarak proyeksi pantulan dalam unit world
-#define SSR_METAL_MIN 0.45        // pantulan minimum agar refleksi terlihat saat melihat lantai dari atas
+#define SSR_METAL_KUAT 0.35       // kekuatan SSR pada lantai metalik
+#define SSR_METAL_JARAK 18.0      // jarak proyeksi pantulan dalam unit world
+#define SSR_METAL_MIN 0.10        // pantulan minimum agar refleksi terlihat saat melihat lantai dari atas
 
 #define SSR_KUAT 1.0         // kekuatan pantulan
 #define SSR_MIN 0.45         // pantulan minimal saat melihat tegak lurus
@@ -1133,47 +1133,6 @@ void main() {
 
         //lantai
         if (N.y > 0.5) {
-#if SSR_AKTIF && SSR_METAL_AKTIF
-            //SSR untuk lantai metalik saja: proyeksikan arah pantulan ke ScreenBuffer.
-            {
-                vec3 ssrRd = normalize(wp);
-                vec3 ssrRf = reflect(ssrRd, NmR);
-                vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * SSR_METAL_JARAK, 1.0));
-                if (ssrC.w > 0.0) {
-                    vec2 ssrUV = ssrC.xy / ssrC.w * 0.5 + 0.5;
-#if SSR_FLIP_Y
-                    ssrUV.y = 1.0 - ssrUV.y;
-#endif
-                    vec2 ssrM = max(-ssrUV, ssrUV - 1.0);
-                    float ssrEdge = saturate(max(max(ssrM.x, ssrM.y), 0.0) / SSR_TEPI);
-                    ssrEdge = 1.0 - ssrEdge * ssrEdge * (3.0 - 2.0 * ssrEdge);
-                    vec2 ssrF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
-                    vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
-                    float ssrLangit = 1.0;
-#if SSR_LANGIT_BUANG
-                    vec2 ssrN = ssrF;
-#if SSR_FLIP_Y
-                    ssrN.y = 1.0 - ssrN.y;
-#endif
-                    vec4 ssrFar = mul(u_invViewProj, vec4(ssrN * 2.0 - 1.0, 1.0, 1.0));
-                    vec3 ssrDir = ssrFar.xyz / ssrFar.w;
-                    float ssrDy = ssrDir.y / max(length(ssrDir), 0.0001);
-                    ssrLangit = 1.0 - smoothstep(-SSR_LANGIT_GESER, SSR_LANGIT_LEMBUT - SSR_LANGIT_GESER, ssrDy);
-#endif
-#if SSR_WARNA_BUANG
-                    float ssrSkyD = length(ssrCol - fclr.rgb);
-                    float ssrMn = min(ssrCol.r, min(ssrCol.g, ssrCol.b));
-                    float ssrMx = max(ssrCol.r, max(ssrCol.g, ssrCol.b));
-                    float ssrAwan = smoothstep(SSR_AWAN_PUTIH - 0.08, SSR_AWAN_PUTIH, ssrMn)
-                                 * (1.0 - smoothstep(0.06, 0.14, ssrMx - ssrMn));
-                    ssrLangit *= smoothstep(SSR_WARNA_FOG * 0.5, SSR_WARNA_FOG, ssrSkyD) * (1.0 - ssrAwan);
-#endif
-                    float ssrFr = mix(SSR_METAL_MIN, 1.0, pow(1.0 - NdotVm, SSR_FRESNEL_POW));
-                    float ssrK = ssrFr * ssrEdge * ssrLangit * SSR_METAL_KUAT * metalAmt;
-                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, saturate(ssrK));
-                }
-            }
-#endif
             _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), saturate(lenKs / 70.0 + (Rn.y - RmR.y) * NORMALMAP_SKY_KUAT)), fr), siangd * (1.0 - hujand));
             _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3(1.0, 0.8, 0.1), saturate(lenKs / 70.0 + (Rn.y - RmR.y) * NORMALMAP_SKY_KUAT)), fr), sored * (1.0 - hujand));
 
