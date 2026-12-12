@@ -1243,7 +1243,7 @@ void main() {
 #elif METAL_DEBUG == 4
     if (metalic && metalAktif > 0.001 && N.y > 0.5) {
         vec3 dbgRd = normalize(wp);
-        vec3 dbgRf = reflect(dbgRd, NmR);
+        vec3 dbgRf = reflect(dbgRd, N);
         vec4 dbgC = mul(u_viewProj, vec4(wp + dbgRf * SSR_METAL_JARAK, 1.0));
         if (dbgC.w <= 0.0) {
             _finalColor.rgb = vec3(1.0, 0.0, 0.0); // projection rejected
