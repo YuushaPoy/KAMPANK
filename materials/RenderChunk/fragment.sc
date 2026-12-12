@@ -361,28 +361,32 @@ vec4 sunTextureShape(vec3 N, vec3 V, vec3 L) {
     vec3 right = normalize(cross(refUp, axis));
     vec3 up = normalize(cross(axis, right));
     vec2 uv = vec2(dot(R, right), dot(R, up)) * 3.0 + 0.5;
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-        return vec4_splat(0.0);
+    vec4 sunSample = vec4_splat(0.0);
+    if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
+        sunSample = texture2D(s_SunMoonTexture, uv);
     }
-    return texture2D(s_SunMoonTexture, uv);
+    return sunSample;
 }
 
 vec3 ggxSunSpec(vec3 N, vec3 V, vec3 L, float roughness, vec3 F0) {
+    vec3 result = vec3_splat(0.0);
     float NdotL = max(dot(N, L), 0.0);
     float NdotV = max(dot(N, V), 0.001);
-    if (NdotL <= 0.0) return vec3_splat(0.0);
-    vec3 H = normalize(V + L);
-    float NdotH = max(dot(N, H), 0.0);
-    float VdotH = max(dot(V, H), 0.0);
-    float alpha = max(roughness * roughness, 0.002);
-    float alpha2 = alpha * alpha;
-    float denom = NdotH * NdotH * (alpha2 - 1.0) + 1.0;
-    float D = alpha2 / max(3.14159265 * denom * denom, 0.000001);
-    float Gv = (2.0 * NdotV) / (NdotV + sqrt(alpha2 + (1.0 - alpha2) * NdotV * NdotV));
-    float Gl = (2.0 * NdotL) / (NdotL + sqrt(alpha2 + (1.0 - alpha2) * NdotL * NdotL));
-    vec3 F = F0 + (vec3_splat(1.0) - F0) * pow(1.0 - VdotH, 5.0);
-    float spec = D * Gv * Gl * NdotL / max(4.0 * NdotV * NdotL, 0.0001);
-    return F * spec;
+    if (NdotL > 0.0) {
+        vec3 H = normalize(V + L);
+        float NdotH = max(dot(N, H), 0.0);
+        float VdotH = max(dot(V, H), 0.0);
+        float alpha = max(roughness * roughness, 0.002);
+        float alpha2 = alpha * alpha;
+        float denom = NdotH * NdotH * (alpha2 - 1.0) + 1.0;
+        float D = alpha2 / max(3.14159265 * denom * denom, 0.000001);
+        float Gv = (2.0 * NdotV) / (NdotV + sqrt(alpha2 + (1.0 - alpha2) * NdotV * NdotV));
+        float Gl = (2.0 * NdotL) / (NdotL + sqrt(alpha2 + (1.0 - alpha2) * NdotL * NdotL));
+        vec3 F = F0 + (vec3_splat(1.0) - F0) * pow(1.0 - VdotH, 5.0);
+        float spec = D * Gv * Gl * NdotL / max(4.0 * NdotV * NdotL, 0.0001);
+        result = F * spec;
+    }
+    return result;
 }
 
 vec3 normalmapDecode(vec4 tex, float kuat) {
