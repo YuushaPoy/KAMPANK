@@ -390,7 +390,7 @@ vec3 sunSpecTex(vec3 R, vec3 S, float W) {
 
 //ggx
 vec3 sunReflection(vec3 N, vec3 V, vec3 L, vec3 Ftex) {
-    return sunSpecTex(reflect(-V, N), L, 0.045) * Ftex;
+    return sunSpecTex(reflect(-V, N), L, 0.14) * Ftex;
 }
 vec3 normalmapDecode(vec4 tex, float kuat) {
     if (tex.r <= 0.0 && tex.g <= 0.0 && tex.b <= 0.0) {
