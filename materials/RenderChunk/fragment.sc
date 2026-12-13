@@ -38,16 +38,18 @@ uniform vec4 DitherParams2[3];
 uniform vec4 ViewPositionAndTime;
 uniform vec4 GameTimeOfDay;
 
+#define SUNRAY_AKTIF 0
+
 //ssr murah: titik pantul diproyeksikan ke layar lalu ScreenBuffer dibaca di situ (tanpa depth)
 
 SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
-#if (defined(TRANSPARENT) || defined(OPAQUE)) && !defined(SEASONS)
+#if (defined(TRANSPARENT) || (SUNRAY_AKTIF && defined(OPAQUE))) && !defined(SEASONS)
     #if (1)
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
     #endif
 #endif
-#if defined(OPAQUE) && !defined(SEASONS)
+#if SUNRAY_AKTIF && defined(OPAQUE) && !defined(SEASONS)
 SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
 #endif
 #if defined(SEASONS)
@@ -194,7 +196,7 @@ vec3 glowBloom(vec3 g) {
     return mix(g, vec3_splat(l * 1.15), w);
 }
 
-#if defined(OPAQUE) && !defined(SEASONS)
+#if SUNRAY_AKTIF && defined(OPAQUE) && !defined(SEASONS)
 float screenSunRays(vec2 screenUV, vec2 sunUV) {
     vec2 rayStep = (sunUV - screenUV) * (1.0 / 8.0);
     vec2 sampleUV = screenUV;
@@ -261,18 +263,24 @@ float awanBayang(vec2 awBase, vec2 fc) {
 
 #if defined(ALPHA_TEST) || defined(OPAQUE) || defined(TRANSPARENT)
 //refleksi awan di logam
-float awanLapis(vec2 awBase, float spd, vec2 fc) {
-    float awDh = bayer8(fc);
+float awanBerlapis(vec2 awBase, float awOff) {
+    float awSc = 1.2572858875738833;
+    float awMm = 0.6127097573297671;
     float awShd = 0.0;
-    float awMm = 1.0;
-    float awSc = 1.4;
     for (int awI = 0; awI < 12; awI++) {
-        awSc /= 1.009;
-        awMm *= 0.96;
-        float awAwan = step(0.88, hashAwan(floor(awBase * awSc + awDh * 0.02 + ViewPositionAndTime.w * spd)));
-        awShd = mix(awShd, awMm, awAwan);
+        if (step(0.88, hashAwan(floor(awBase * awSc + awOff))) > 0.5) {
+            awShd = awMm;
+            break;
+        }
+        awSc *= 1.009;
+        awMm *= 1.0416666666666667;
     }
     return awShd;
+}
+
+float awanLapis(vec2 awBase, float spd, vec2 fc) {
+    float awDh = bayer8(fc);
+    return awanBerlapis(awBase, awDh * 0.02 + ViewPositionAndTime.w * spd);
 }
 
 float awanRefMetal(vec3 awR, float spd, vec2 fc) {
@@ -321,8 +329,10 @@ float godRayFog(vec3 pp, vec3 ww, vec2 fc) {
         vec3 sp = pp - ww * (1.0 - t);
         vec2 q = vec2(sp.x + sp.y * (0.5) + tm * (0.10), sp.z + tm * (0.10) * 0.4);
         float n = noiseTile(q, (8.0));
-        float kedip = 1.0 - (0.30) + (0.30) * (0.5 + 0.5 * sin(tm * 1.4 + n * 12.0));
-        acc += smoothstep((0.25), (0.9), n) * kedip;
+        if (n > (0.25)) {
+            float kedip = 1.0 - (0.30) + (0.30) * (0.5 + 0.5 * sin(tm * 1.4 + n * 12.0));
+            acc += smoothstep((0.25), (0.9), n) * kedip;
+        }
     }
     return acc / 6.0;
 }
@@ -563,7 +573,11 @@ void main() {
     float lenWp = length(wp);
     vec3 V = normalize(-wp);
     float NdotV = clamp(dot(N, V), 0.001, 1.0);
+#if (1) && (!defined(SEASONS) || defined(ALPHA_TEST)) && (defined(OPAQUE) || defined(ALPHA_TEST))
+    vec4 oreTex = sheetRaw;
+#else
     vec4 oreTex = texture2DLod(s_MatTexture, uvS, 0.0);
+#endif
     if (sheetOn) {
         float sheetGlow = step(0.004, max(sheetEmi.r, max(sheetEmi.g, sheetEmi.b)));
         oreTex = vec4(sheetEmi, mix(249.0, 252.0, sheetGlow) / 255.0);
@@ -588,22 +602,27 @@ void main() {
     float nbD3 = nbJarak(nbC, (vec3(0.106, 0.278, 0.271)));
     float nbD4 = nbJarak(nbC, (vec3(0.408, 0.373, 0.439)));
     float nbDmin = min(min(min(nbD0, nbD1), min(nbD2, nbD3)), nbD4);
-    float nbWastes = 1.0 / (nbD0 + (0.0005));
-    float nbCrimson = 1.0 / (nbD1 + (0.0005));
-    float nbWarped = 1.0 / (nbD2 + (0.0005));
-    float nbSoul = 1.0 / (nbD3 + (0.0005));
-    float nbBasalt = 1.0 / (nbD4 + (0.0005));
-    float nbSum = nbWastes + nbCrimson + nbWarped + nbSoul + nbBasalt;
-    float nbConf = 1.0 - smoothstep((0.06), (0.15), sqrt(nbDmin));
+    float nbWastes = 0.0;
+    float nbCrimson = 0.0;
+    float nbWarped = 0.0;
+    float nbSoul = 0.0;
+    float nbBasalt = 0.0;
+    float nbConf = 0.0;
     float nbWarpedOK = 1.0 - smoothstep(0.25, 0.45, fclr.g / max(min(fclr.r, fclr.b), 0.001));
-#if (0)
-    nbConf *= step((0.0), fctl.y) * step(fctl.y, (1.0));
-#endif
-    nbWastes = nbWastes / nbSum * nbConf;
-    nbCrimson = nbCrimson / nbSum * nbConf;
-    nbWarped = nbWarped / nbSum * nbConf;
-    nbSoul = nbSoul / nbSum * nbConf;
-    nbBasalt = nbBasalt / nbSum * nbConf;
+    if (nbDmin < 0.0225) {
+        nbWastes = 1.0 / (nbD0 + (0.0005));
+        nbCrimson = 1.0 / (nbD1 + (0.0005));
+        nbWarped = 1.0 / (nbD2 + (0.0005));
+        nbSoul = 1.0 / (nbD3 + (0.0005));
+        nbBasalt = 1.0 / (nbD4 + (0.0005));
+        float nbSum = nbWastes + nbCrimson + nbWarped + nbSoul + nbBasalt;
+        nbConf = 1.0 - smoothstep((0.06), (0.15), sqrt(nbDmin));
+        nbWastes = nbWastes / nbSum * nbConf;
+        nbCrimson = nbCrimson / nbSum * nbConf;
+        nbWarped = nbWarped / nbSum * nbConf;
+        nbSoul = nbSoul / nbSum * nbConf;
+        nbBasalt = nbBasalt / nbSum * nbConf;
+    }
 
     vec4 nbG = vec4(nbWastes + (1.0 - nbConf), nbCrimson, nbWarped, nbSoul);
     float nbGB = nbBasalt;
@@ -646,7 +665,7 @@ void main() {
         udwFogCol *= 1.0 + (6.0) * udwHg * udwDay;
     }
 
-    float duskK = pow(max(min(1.0 - FogColor.b * 1.2, 1.0), 0.0), 0.5) * uv1.y;
+    float duskK = sqrt(max(min(1.0 - FogColor.b * 1.2, 1.0), 0.0)) * uv1.y;
     float fogA = mix(1.0, FogColor.a, (1.0));
     vec3 camRz = vec3(mul(u_view, vec4(1.0, 0.0, 0.0, 0.0)).z, mul(u_view, vec4(0.0, 1.0, 0.0, 0.0)).z, mul(u_view, vec4(0.0, 0.0, 1.0, 0.0)).z);
     vec3 camFwd = normalize(camRz) * ((dot(camRz, wp) < 0.0) ? -1.0 : 1.0);
@@ -670,11 +689,14 @@ void main() {
     float sunDark = saturate(max(max(-sunSide * N.x, sunSide * N.z), -N.y)) * duskW;
     float sunDbg = step(0.5, (0.0)) * (1.0 - step(1.5, (0.0)));
 
-    float winDusk = pow(max(min(1.0 - FogColor.b * 1.2, 1.0), 0.0), 0.5) * fogA * twiGate;
+    float winDusk = sqrt(max(min(1.0 - FogColor.b * 1.2, 1.0), 0.0)) * fogA * twiGate;
     float winFace = saturate(max(max(sunSide * N.x, -sunSide * N.z), N.y * 0.8));
     float winSky = smoothstep((0.12), (0.4), uv1.y) * (1.0 - smoothstep((0.7), (0.95), uv1.y));
-    float winPola = mix(1.0, 0.5 + 0.5 * sin((p.x + p.z) * (1.5707963)), (0.6));
-    float winAmt = winDusk * winFace * winSky * winPola * (0.45);
+    float winAmt = 0.0;
+    if (winDusk > 0.0) {
+        float winPola = mix(1.0, 0.5 + 0.5 * sin((p.x + p.z) * (1.5707963)), (0.6));
+        winAmt = winDusk * winFace * winSky * winPola * (0.45);
+    }
 #if (1)
     vec3 specS = normalize(sunGlowDir());
     
@@ -869,7 +891,7 @@ void main() {
         }
     }
 
-    if (!(akhir)) {
+    if (!(akhir) && uv1.x > 0.688) {
         float jitB = bayer8(gl_FragCoord.xy);
         float Lb = uv1.x + (jitB - 0.5) * 0.0625;
         float core = smoothstep(0.72, 0.94, Lb);
@@ -1152,41 +1174,43 @@ void main() {
         float refTutup = mix(1.0 - shadow / 0.65, 1.0 - shadowRaw, float((1)));
         float refAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * refTutup;
         vec3 sebelumRef = _finalColor.rgb;
-        vec3 fr = fresnel(vec3_splat(0.3), NdotV);
+        if (refAktif > 0.0) {
+            vec3 fr = fresnel(vec3_splat(0.3), NdotV);
 
-        if (N.y > 0.5) {
-            _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), saturate(lenWp / 70.0)), fr), siangd * (1.0 - hujand));
-            _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3(1.0, 0.8, 0.1), saturate(lenWp / 70.0)), fr), sored * (1.0 - hujand));
+            if (N.y > 0.5) {
+                _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), saturate(lenWp / 70.0)), fr), siangd * (1.0 - hujand));
+                _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3(1.0, 0.8, 0.1), saturate(lenWp / 70.0)), fr), sored * (1.0 - hujand));
 
-            if (!udw) {
-                float awShd = awanRefMetal(vec3(wp.x, -wp.y, wp.z), (0.04), gl_FragCoord.xy);
-                float awSiang = smoothstep(0.2, 0.8, wk);
-                float awMask = awShd * (0.3) * refTutup * (1.0 - hujand) * awSiang;
-                vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
-                _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
+                if (!udw) {
+                    float awShd = awanRefMetal(vec3(wp.x, -wp.y, wp.z), (0.04), gl_FragCoord.xy);
+                    float awSiang = smoothstep(0.2, 0.8, wk);
+                    float awMask = awShd * (0.3) * refTutup * (1.0 - hujand) * awSiang;
+                    vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
+                    _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
+                }
             }
-        }
 
-        if (max(abs(N.x), abs(N.z)) > 0.5) {
-            float awEl = wp.y / max(lenWp, 0.001);
-            float awAtas = smoothstep(-(0.15), (0.15), awEl);
-            vec3 sisiAtas = mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), clamp(length(wp.xz) / max(abs(wp.y), 0.1) * 0.1, 0.05, 0.7));
-            vec3 sisiBawah = vec3(212.0, 232.0, 255.0) / 255.0;
-            _finalColor.rgb = mix(_finalColor.rgb, mix(sisiBawah, sisiAtas, awAtas), fr);
+            if (max(abs(N.x), abs(N.z)) > 0.5) {
+                float awEl = wp.y / max(lenWp, 0.001);
+                float awAtas = smoothstep(-(0.15), (0.15), awEl);
+                vec3 sisiAtas = mix(vec3(0.1, 0.5, 1.0) * 1.2, vec3_splat(1.1), clamp(length(wp.xz) / max(abs(wp.y), 0.1) * 0.1, 0.05, 0.7));
+                vec3 sisiBawah = vec3(212.0, 232.0, 255.0) / 255.0;
+                _finalColor.rgb = mix(_finalColor.rgb, mix(sisiBawah, sisiAtas, awAtas), fr);
 
-            vec3 soreAtas = vec3(0.1, 0.5, 1.0) * 1.2;
-            vec3 soreBawah = vec3(1.0, 0.8, 0.1);
-            _finalColor.rgb = mix(_finalColor.rgb, mix(soreBawah, soreAtas, awAtas), fr * sored * (1.0 - hujand));
+                vec3 soreAtas = vec3(0.1, 0.5, 1.0) * 1.2;
+                vec3 soreBawah = vec3(1.0, 0.8, 0.1);
+                _finalColor.rgb = mix(_finalColor.rgb, mix(soreBawah, soreAtas, awAtas), fr * sored * (1.0 - hujand));
 
-            if (wp.y > -0.05 && !udw) {
-                float awMask = awanRef(reflect(-V, N), (0.04), gl_FragCoord.xy);
-                _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, vec3_splat(1.0), awMask), fr);
+                if (wp.y > -0.05 && !udw) {
+                    float awMask = awanRef(reflect(-V, N), (0.04), gl_FragCoord.xy);
+                    _finalColor.rgb = mix(_finalColor.rgb, mix(_finalColor.rgb, vec3_splat(1.0), awMask), fr);
+                }
             }
-        }
-#if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(N, V, specS, 0.12, vec3_splat(0.3)) * specGate;
-#endif
+    #if (1)
+            _finalColor.rgb += specCol * ggxSunSpec(N, V, specS, 0.12, vec3_splat(0.3)) * specGate;
+    #endif
         _finalColor.rgb = mix(sebelumRef, _finalColor.rgb, refAktif);
+        }
     }
 
     if (banyu) {
@@ -1228,21 +1252,23 @@ void main() {
         float skyOpenAir = mix(1.0, 1.0 - smoothstep(1.0, 0.95, uv1.y), float((1)));
         float airFrK = mix(1.0, 1.0 - smoothstep(1.0, 0.95, uv1.y), float((1)));
 
+        float rpX = 0.0;
+        float rpZ = 0.0;
+        float rpSpec = specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
+        if (N.y > 0.5 && !udw && ((normalize(wp).y < 0.0 && hujand < (0.01)) || rpSpec > 0.0)) {
+            rpX = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
+            rpZ = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
+        }
+
         if (N.y > 0.5 && !udw) {
             vec3 awWn = normalize(vec3(wp.x, -wp.y, wp.z));
             float awDy = awWn.y;
             vec2 awBase = vec2((1.0) * awWn.x, (1.0) * awWn.z) / max(awWn.y, 0.02) * (1.0) + wave * 0.05;
-            float awDh = bayer8(gl_FragCoord.xy);
-            float awShd = 0.0;
-            float awMm = 1.0;
-            float awSc = 1.4;
-            for (int awI = 0; awI < 12; awI++) {
-                awSc /= 1.009;
-                awMm *= 0.96;
-                float awAwan = step(0.88, hashAwan(floor(awBase * awSc + awDh * 0.02 + tm * (0.04))));
-                awShd = mix(awShd, awMm, awAwan);
-            }
             float awSiang = smoothstep(0.2, 0.8, wk);
+            float awShd = 0.0;
+            if (awSiang > 0.0 && awDy > 0.0 && hujand < 1.0) {
+                awShd = awanLapis(awBase, (0.04), gl_FragCoord.xy);
+            }
             float awMask = awShd * smoothstep(0.0, 0.12, awDy) * (0.3) * (1.0 - shadowAir / 0.65) * skyOpenAir * (1.0 - hujand) * awSiang;
             vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
             _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
@@ -1256,8 +1282,8 @@ void main() {
         {
             vec3 ssrRd = normalize(wp);
             if (N.y > 0.5 && !udw && ssrRd.y < 0.0 && hujand < (0.01)) {
-                float ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
-                float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
+                float ssrWx = rpX;
+                float ssrWz = rpZ;
                 vec3 ssrNw = normalize(vec3(-ssrWx * (0.3), 1.0, -ssrWz * (0.3)));
                 vec3 ssrRf = reflect(ssrRd, ssrNw);
                 vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * (24.0), 1.0));
@@ -1300,9 +1326,9 @@ void main() {
 #endif
 
 #if (1)
-        if (N.y > 0.5 && !udw) {
-            float wRx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
-            float wRz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
+        if (N.y > 0.5 && !udw && rpSpec > 0.0) {
+            float wRx = rpX;
+            float wRz = rpZ;
             vec3 Nw = normalize(vec3(-wRx, 0.06 / max((0.15), 0.001), -wRz));
             vec3 spC = ggxSunSpec(Nw, V, specS, 0.045, f0);
             float spF = max(fresnel(vec3_splat(0.2), NdotV).x, (0.75));
@@ -1359,13 +1385,8 @@ void main() {
 
             vec2 cBase = dA.xz / max(dA.y, 0.02) + vec2_splat(wave * (0.02));
             float cShd = 0.0;
-            float cMm = 1.0;
-            float cSc = 1.4;
-            for (int i = 0; i < 12; i++) {
-                cSc /= 1.009;
-                cMm *= 0.96;
-                float cAw = step(0.88, hashLangit(floor(cBase * cSc + vec2_splat(tm * 0.04))));
-                cShd = mix(cShd, cMm, cAw);
+            if (sDay > 0.0 && dA.y > 0.0) {
+                cShd = awanBerlapis(cBase, tm * 0.04);
             }
             float cMask = cShd * smoothstep(0.0, 0.12, dA.y) * sDay;
             langitS = mix(langitS, vec3_splat(1.0), cMask) * (1.0);
@@ -1450,7 +1471,7 @@ void main() {
     }
 #endif
 
-#if defined(OPAQUE)
+#if SUNRAY_AKTIF && defined(OPAQUE)
     if (!udw && !akhir && !nether) {
         vec3 raySunDir = normalize(sunGlowDir());
         vec4 raySunClip = mul(u_viewProj, vec4(wp + raySunDir * (1000.0), 1.0));
