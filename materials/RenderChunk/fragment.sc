@@ -38,7 +38,7 @@ uniform vec4 DitherParams2[3];
 uniform vec4 ViewPositionAndTime;
 uniform vec4 GameTimeOfDay;
 
-#define SUNRAY_AKTIF 0
+#define SUNRAY_AKTIF 1
 
 //ssr murah: titik pantul diproyeksikan ke layar lalu ScreenBuffer dibaca di situ (tanpa depth)
 
