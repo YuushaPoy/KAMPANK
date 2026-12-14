@@ -1,7 +1,8 @@
-$input v_clipPosition, v_worldPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, p
+$input v_clipPosition, v_worldPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, p, v_shadow, v_sun
 
 #include <bgfx_shader.sh>
 #include <MinecraftRenderer.Materials/DitherUtil.dragonh>
+#include <ShadowMapFS.sh>
 
 uniform vec4 FogColor;
 uniform vec4 FogAndDistanceControl;
@@ -720,8 +721,10 @@ void main() {
 #if defined(OPAQUE)
     float dudan = smoothstep(0.55, 0.1, fctl.r) * uv1.y;
 
+    /* Legacy direct-light shading disabled temporarily.
     float dir = max(N.x, -N.z);
     _finalColor.xyz *= mix(vec3_splat(0.75), vec3_splat(0.65), dir * (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand) * (1.0 - malamd) * (1.0 - duskW));
+    */
 
     float dusG = (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.3, 1.1, 0.8)), sunFace * dusG);
@@ -745,12 +748,15 @@ void main() {
     }
 
     float shadowRaw = smoothstep(1.0, 0.95, uv1.y);
-    float shadow = shadowRaw;
-    float nolight = (1.0 - uv1.x);
-    shadow *= nolight;
-    shadow *= (1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd);
-    shadow = mix(0.0, 0.65, shadow);
-    _finalColor.rgb = mix(_finalColor.rgb, vec3(0.0, 0.0, 0.12), shadow);
+    float shadow = 0.0;
+    vec3 smN = N;
+    float smSky = saturate(uv1.y * 1.2);
+    if (smSky > 0.0 && v_shadow.w > 0.0) shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky;
+    shadow *= (1.0 - uv1.x);
+    shadow *= (1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand);
+    shadow *= (1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd);
+    shadow = mix(0.0, SM_KUAT, shadow);
+    _finalColor.rgb = mix(_finalColor.rgb, SM_GELAP, shadow);
 
 #if (1)
     if (N.y > -0.5) {
@@ -1017,10 +1023,12 @@ void main() {
         _finalColor.xyz = Tm(_finalColor.xyz);
     }
 
+    /* Legacy alpha-test direct-light shading disabled temporarily.
     if (!(kolor.g > kolor.r)) {
         float dir = max(N.x, -N.z);
         _finalColor.xyz *= mix(vec3_splat(0.95), vec3_splat(0.558), dir * (1.0 - v_lightmapUV.x) * (1.0 - dirAlpha) * (1.0 - duskW));
     }
+    */
 
     float dusG = (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.3, 1.1, 0.8)), sunFace * dusG);
@@ -1035,10 +1043,13 @@ void main() {
     }
 
     float shadowRaw = smoothstep(1.0, 0.95, uv1.y);
-    float shadow = shadowRaw;
+    float shadow = 0.0;
+    vec3 smN = N;
+    float smSky = saturate(uv1.y * 1.2);
+    if (smSky > 0.0 && v_shadow.w > 0.0) shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky;
     shadow *= (1.0 - uv1.x);
     shadow *= (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand);
-    shadow = mix(0.0, 0.65, shadow);
+    shadow = mix(0.0, SM_KUAT, shadow);
     float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
 
 #if (1)
