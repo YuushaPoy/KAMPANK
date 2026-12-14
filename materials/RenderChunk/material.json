@@ -1,5 +1,7 @@
 {
     "uniform_overrides": {
-        "GameTimeOfDay": "BUILTIN_MinecraftTimeOfDay"
+        "GameTimeOfDay": "BUILTIN_MinecraftTimeOfDay",
+        "CameraPosition": "BUILTIN_MinecraftCameraPosition",
+        "LastCameraPosition": "BUILTIN_MinecraftLastCameraPosition"
     }
 }
