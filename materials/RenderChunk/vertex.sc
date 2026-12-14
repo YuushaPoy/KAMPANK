@@ -118,33 +118,20 @@ void main() {
     float ditherY = float((uv1_16.y & 256u) != 0u ? 1.0 : 0.0);
     vec2 ditheringAndMaskTinting = vec2(ditherX, ditherY);
 
+bool smCast = false;
 #if SM_AKTIF
 #if defined(TRANSPARENT)
-    if (ShadowTransparentPass.x > 0.5) {
-        v_color0 = color;
-        v_texcoord0 = uv0;
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#if SM_CAST_TRANS
-        gl_Position = smClip(worldPos, ShadowTransparentPass.y);
-#endif
-        return;
-    }
+    smCast = ShadowTransparentPass.x > 0.5;
 #elif defined(OPAQUE) || defined(ALPHA_TEST)
-    if (ShadowPass.x > 0.5) {
-        v_color0 = color;
-        v_texcoord0 = uv0;
-        gl_Position = smClip(worldPos, ShadowPass.y);
-#if defined(ALPHA_TEST) && !SM_CAST_ALPHA
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#endif
-        return;
-    }
+    smCast = ShadowPass.x > 0.5;
 #endif
 #endif
 
     vec3 gerakOff = vec3_splat(0.0);
 #if !defined(INSTANCING) && !defined(RENDER_AS_BILLBOARDS)
-    gerakOff = gerak(a_position, a_color0, lightmapUV.y, uv0);
+    if (!smCast) {
+        gerakOff = gerak(a_position, a_color0, lightmapUV.y, uv0);
+    }
 #endif
     vec4 position = jitterVertexPosition(worldPos + gerakOff);
 
@@ -183,4 +170,21 @@ void main() {
     v_sun = vec3(0.0, 0.0, 0.0);
 #endif
     gl_Position = position;
+#if SM_AKTIF
+#if defined(TRANSPARENT)
+    if (smCast) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#if SM_CAST_TRANS
+        gl_Position = smClip(worldPos, ShadowTransparentPass.y);
+#endif
+    }
+#elif defined(OPAQUE) || defined(ALPHA_TEST)
+    if (smCast) {
+        gl_Position = smClip(worldPos, ShadowPass.y);
+#if defined(ALPHA_TEST) && !SM_CAST_ALPHA
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#endif
+    }
+#endif
+#endif
 }
