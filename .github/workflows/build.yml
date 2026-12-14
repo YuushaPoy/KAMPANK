@@ -2,7 +2,7 @@ name: Build Multiplatform Shaders
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, restore-shadowmap-test ]
   workflow_dispatch:
 
 jobs:
