@@ -1023,12 +1023,11 @@ void main() {
         _finalColor.xyz = Tm(_finalColor.xyz);
     }
 
-    /* Legacy alpha-test direct-light shading disabled temporarily.
+    // Alpha-test color multiplication retained; legacy direct-light block remains limited to this tint.
     if (!(kolor.g > kolor.r)) {
         float dir = max(N.x, -N.z);
         _finalColor.xyz *= mix(vec3_splat(0.95), vec3_splat(0.558), dir * (1.0 - v_lightmapUV.x) * (1.0 - dirAlpha) * (1.0 - duskW));
     }
-    */
 
     float dusG = (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.3, 1.1, 0.8)), sunFace * dusG);
