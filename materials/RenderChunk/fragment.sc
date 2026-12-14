@@ -39,6 +39,12 @@ uniform vec4 ViewPositionAndTime;
 uniform vec4 GameTimeOfDay;
 
 #define SUNRAY_AKTIF 1
+#define SPEC_PBR_RELIEF 0
+#if SPEC_PBR_RELIEF
+#define SPEC_NORMAL Nm
+#else
+#define SPEC_NORMAL N
+#endif
 
 //ssr murah: titik pantul diproyeksikan ke layar lalu ScreenBuffer dibaca di situ (tanpa depth)
 
@@ -839,7 +845,7 @@ void main() {
         _finalColor.rgb *= 1.0 - (0.5) * reliefGelap * fr.x;
 
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(Nm, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(SPEC_NORMAL, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1099,7 +1105,7 @@ void main() {
         }
 
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(Nm, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(SPEC_NORMAL, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
