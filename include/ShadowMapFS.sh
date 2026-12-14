@@ -93,9 +93,11 @@ vec3 smLit(vec4 sh, vec3 n, vec3 l, vec2 fc) {
         uvT = vec2((p2.x * 0.5 + 0.5 + 2.0) * (1.0 / 3.0), p2.y * 0.5 + 0.5);
     }
     vec3 res = vec3_splat(lit);
+#if SM_CAST_TRANS
     if (lit > 0.0) {
         res *= smTint(uvT, sh.z - (SM_BIAS + tx2 * slope * SM_MIRING) / (2.0 * ShadowCull.y));
     }
+#endif
     vec2 a = abs(p2);
     float e = clamp((max(a.x, a.y) - 0.85) / 0.15, 0.0, 1.0);
     e = e * e * (3.0 - 2.0 * e);
