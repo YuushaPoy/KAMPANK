@@ -721,10 +721,9 @@ void main() {
 #if defined(OPAQUE)
     float dudan = smoothstep(0.55, 0.1, fctl.r) * uv1.y;
 
-    /* Legacy direct-light shading disabled temporarily.
+    // Restore the original Opaque DirLight color multiplication.
     float dir = max(N.x, -N.z);
     _finalColor.xyz *= mix(vec3_splat(0.75), vec3_splat(0.65), dir * (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand) * (1.0 - malamd) * (1.0 - duskW));
-    */
 
     float dusG = (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.3, 1.1, 0.8)), sunFace * dusG);
