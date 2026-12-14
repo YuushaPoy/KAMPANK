@@ -3,10 +3,11 @@ $input a_color0, a_position, a_texcoord0, a_texcoord1
     $input i_data1, i_data2, i_data3
 #endif
 
-$output v_clipPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, v_worldPosition, p
+$output v_clipPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, v_worldPosition, p, v_shadow, v_sun
 
 #include <bgfx_shader.sh>
 #include <MinecraftRenderer.Materials/TAAUtil.dragonh>
+#include <ShadowMapVS.sh>
 
 uniform vec4 RenderChunkFogAlpha;
 uniform vec4 FogAndDistanceControl;
@@ -150,5 +151,16 @@ void main() {
     v_texcoord0 = uv0;
     v_worldPos = worldPos;
     p = a_position;
+    v_shadow = smCoord(worldPos);
+    v_sun = smSunDir();
     gl_Position = position;
+#if defined(TRANSPARENT)
+    if (ShadowTransparentPass.x > 0.5) {
+        gl_Position = smClip(worldPos);
+    }
+#elif defined(OPAQUE) || defined(ALPHA_TEST)
+    if (ShadowPass.x > 0.5) {
+        gl_Position = smClip(worldPos);
+    }
+#endif
 }
