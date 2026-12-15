@@ -1339,24 +1339,6 @@ void main() {
             rpZ = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
         }
 
-        if (N.y > 0.5 && !udw) {
-            vec3 awWn = normalize(vec3(wp.x, -wp.y, wp.z));
-            float awDy = awWn.y;
-            vec2 awBase = vec2((1.0) * awWn.x, (1.0) * awWn.z) / max(awWn.y, 0.02) * (1.0) + wave * 0.05;
-            float awSiang = smoothstep(0.2, 0.8, wk);
-            float awShd = 0.0;
-            if (awSiang > 0.0 && awDy > 0.0 && hujand < 1.0) {
-                awShd = awanLapis(awBase, (0.04), gl_FragCoord.xy);
-            }
-            float awMask = awShd * smoothstep(0.0, 0.12, awDy) * (0.3) * (1.0 - shadowAir / 0.65) * skyOpenAir * (1.0 - hujand) * awSiang;
-            vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
-            _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
-        }
-
-        _finalColor.rgb = mix(_finalColor.rgb, _finalColor.rgb * vec3(0.7, 0.82, 1.0), shadowAir * (0.6 + wave * 0.4));
-
-        _finalColor.rgb += fresnel(f0, NdotV) * 0.7 * (1.0 - malamd) * skyOpenAir * airFrK;
-
 #if (1)
         {
             vec3 ssrRd = normalize(wp);
@@ -1402,6 +1384,25 @@ void main() {
             }
         }
 #endif
+
+        if (N.y > 0.5 && !udw) {
+            vec3 awWn = normalize(vec3(wp.x, -wp.y, wp.z));
+            float awDy = awWn.y;
+            vec2 awBase = vec2((1.0) * awWn.x, (1.0) * awWn.z) / max(awWn.y, 0.02) * (1.0) + wave * 0.05;
+            float awSiang = smoothstep(0.2, 0.8, wk);
+            float awShd = 0.0;
+            if (awSiang > 0.0 && awDy > 0.0 && hujand < 1.0) {
+                awShd = awanLapis(awBase, (0.04), gl_FragCoord.xy);
+            }
+            float awMask = awShd * smoothstep(0.0, 0.12, awDy) * (0.3) * (1.0 - shadowAir / 0.65) * skyOpenAir * (1.0 - hujand) * awSiang;
+            vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
+            _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
+        }
+
+        _finalColor.rgb = mix(_finalColor.rgb, _finalColor.rgb * vec3(0.7, 0.82, 1.0), shadowAir * (0.6 + wave * 0.4));
+
+        _finalColor.rgb += fresnel(f0, NdotV) * 0.7 * (1.0 - malamd) * skyOpenAir * airFrK;
+
 
 #if (1)
         if (N.y > 0.5 && !udw && rpSpec > 0.0) {
