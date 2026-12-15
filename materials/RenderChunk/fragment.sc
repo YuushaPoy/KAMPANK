@@ -1409,55 +1409,55 @@ void main() {
             _finalColor.rgb = mix(snellTir, langitS, snellWin) + vec3(0.2, 0.45, 0.6) * snellRim * 0.4 * snellDay;
             _finalColor.a = mix(0.95, 1.0, snellWin);
         }
+    }
 
-        float ssrDist = sqrt(dot(wp, wp));
-        if (ssrDist > 0.0001 && ssrDist < 96.0) {
-            vec3 ssrRd = wp / ssrDist;
-            vec3 ssrDx = dFdx(wp);
-            vec3 ssrDy = dFdy(wp);
-            vec3 ssrCr = (ssrDx.yzx * ssrDy.zxy) - (ssrDx.zxy * ssrDy.yzx);
-            float ssrCl = sqrt(dot(ssrCr, ssrCr));
-            vec3 ssrFn = vec3(0.0, 1.0, 0.0);
-            if (ssrCl >= 1e-08) {
-                vec3 ssrNr = ssrCr / ssrCl;
-                vec3 ssrAb = abs(ssrNr);
-                if (ssrAb.y >= ssrAb.x && ssrAb.y >= ssrAb.z) {
-                    ssrFn = vec3(0.0, (ssrNr.y < 0.0) ? -1.0 : 1.0, 0.0);
-                } else if (ssrAb.x >= ssrAb.z) {
-                    ssrFn = vec3((ssrNr.x < 0.0) ? -1.0 : 1.0, 0.0, 0.0);
-                } else {
-                    ssrFn = vec3(0.0, 0.0, (ssrNr.z < 0.0) ? -1.0 : 1.0);
-                }
+    float ssrDist = sqrt(dot(wp, wp));
+    if (ssrDist > 0.0001 && ssrDist < 96.0) {
+        vec3 ssrRd = wp / ssrDist;
+        vec3 ssrDx = dFdx(wp);
+        vec3 ssrDy = dFdy(wp);
+        vec3 ssrCr = (ssrDx.yzx * ssrDy.zxy) - (ssrDx.zxy * ssrDy.yzx);
+        float ssrCl = sqrt(dot(ssrCr, ssrCr));
+        vec3 ssrFn = vec3(0.0, 1.0, 0.0);
+        if (ssrCl >= 1e-08) {
+            vec3 ssrNr = ssrCr / ssrCl;
+            vec3 ssrAb = abs(ssrNr);
+            if (ssrAb.y >= ssrAb.x && ssrAb.y >= ssrAb.z) {
+                ssrFn = vec3(0.0, (ssrNr.y < 0.0) ? -1.0 : 1.0, 0.0);
+            } else if (ssrAb.x >= ssrAb.z) {
+                ssrFn = vec3((ssrNr.x < 0.0) ? -1.0 : 1.0, 0.0, 0.0);
+            } else {
+                ssrFn = vec3(0.0, 0.0, (ssrNr.z < 0.0) ? -1.0 : 1.0);
             }
-            float ssrF1 = 1.0 - abs(dot(ssrRd, ssrFn));
-            float ssrF5 = (ssrF1 * ssrF1) * ((ssrF1 * ssrF1) * ssrF1);
-            if (ssrF5 > 0.05) {
-                vec3 ssrNb = ssrFn;
-                if (ssrDist < 48.0) {
-                    vec2 ssrH = vec2(dot(texture2DLod(s_MatTexture, v_texcoord0 + vec2(0.001953125, 0.0), 0.0).xyz, vec3_splat(0.4)), dot(texture2DLod(s_MatTexture, v_texcoord0 + vec2(0.0, 0.0009765625), 0.0).xyz, vec3_splat(0.4)));
-                    float ssrH0 = dot(texture2DLod(s_MatTexture, v_texcoord0, 0.0).xyz, vec3_splat(0.4));
-                    vec3 ssrV = vec3(((vec2_splat(ssrH0) - ssrH) * 0.0003) / vec2(0.001953125, 0.0009765625), 1.0);
-                    vec3 ssrT = vec3(abs(ssrFn.y) + ssrFn.z, 0.0, ssrFn.x);
-                    vec3 ssrB = vec3(0.0, -abs(ssrFn.x) - abs(ssrFn.z), abs(ssrFn.y));
-                    ssrV = normalize(ssrV);
-                    ssrNb = ssrT * ssrV.x + ssrB * ssrV.y + ssrFn * ssrV.z;
-                }
-                vec3 ssrNn = normalize(mix(ssrFn, ssrNb, 0.3));
-                vec4 ssrC = mul(u_viewProj, vec4(wp + (ssrRd - (2.0 * (dot(ssrNn, ssrRd) * ssrNn))) * 24.0, 1.0));
-                if (ssrC.w > 0.0) {
-                    vec2 ssrUV = (ssrC.xy / ssrC.w) * 0.5 + 0.5;
-    #if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
-                    ssrUV.y = 1.0 - ssrUV.y;
-    #endif
-                    vec2 ssrM = max(-ssrUV, ssrUV - 1.0);
-                    float ssrE = clamp(max(max(ssrM.x, ssrM.y), 0.0) / 0.3, 0.0, 1.0);
-                    float ssrA = 1.0 - (ssrE * (ssrE * (3.0 - (2.0 * ssrE))));
-                    vec3 ssrCol = texture2DLod(s_ScreenBuffer, clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998), 0.0).xyz;
-                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrA);
-                }
-            }
-            _finalColor.a = mix(_finalColor.a, 1.0, ssrF5);
         }
+        float ssrF1 = 1.0 - abs(dot(ssrRd, ssrFn));
+        float ssrF5 = (ssrF1 * ssrF1) * ((ssrF1 * ssrF1) * ssrF1);
+        if (ssrF5 > 0.05) {
+            vec3 ssrNb = ssrFn;
+            if (ssrDist < 48.0) {
+                vec2 ssrH = vec2(dot(texture2DLod(s_MatTexture, v_texcoord0 + vec2(0.001953125, 0.0), 0.0).xyz, vec3_splat(0.4)), dot(texture2DLod(s_MatTexture, v_texcoord0 + vec2(0.0, 0.0009765625), 0.0).xyz, vec3_splat(0.4)));
+                float ssrH0 = dot(texture2DLod(s_MatTexture, v_texcoord0, 0.0).xyz, vec3_splat(0.4));
+                vec3 ssrV = vec3(((vec2_splat(ssrH0) - ssrH) * 0.0003) / vec2(0.001953125, 0.0009765625), 1.0);
+                vec3 ssrT = vec3(abs(ssrFn.y) + ssrFn.z, 0.0, ssrFn.x);
+                vec3 ssrB = vec3(0.0, -abs(ssrFn.x) - abs(ssrFn.z), abs(ssrFn.y));
+                ssrV = normalize(ssrV);
+                ssrNb = ssrT * ssrV.x + ssrB * ssrV.y + ssrFn * ssrV.z;
+            }
+            vec3 ssrNn = normalize(mix(ssrFn, ssrNb, 0.3));
+            vec4 ssrC = mul(u_viewProj, vec4(wp + (ssrRd - (2.0 * (dot(ssrNn, ssrRd) * ssrNn))) * 24.0, 1.0));
+            if (ssrC.w > 0.0) {
+                vec2 ssrUV = (ssrC.xy / ssrC.w) * 0.5 + 0.5;
+#if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
+                ssrUV.y = 1.0 - ssrUV.y;
+#endif
+                vec2 ssrM = max(-ssrUV, ssrUV - 1.0);
+                float ssrE = clamp(max(max(ssrM.x, ssrM.y), 0.0) / 0.3, 0.0, 1.0);
+                float ssrA = 1.0 - (ssrE * (ssrE * (3.0 - (2.0 * ssrE))));
+                vec3 ssrCol = texture2DLod(s_ScreenBuffer, clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998), 0.0).xyz;
+                _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrA);
+            }
+        }
+        _finalColor.a = mix(_finalColor.a, 1.0, ssrF5);
     }
 
     {
