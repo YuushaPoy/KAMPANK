@@ -38,8 +38,8 @@ float smOcc(vec2 uv, float z, vec2 lo, vec2 hi) {
     if (c0 == c1 && c1 == c2 && c2 == c3 && c3 == c4 && c4 == c5) {
         return c0;
     }
-    vec4 wx = max(vec4(0.0), 1.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.x));
-    vec4 wy = max(vec4(0.0), 1.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.y));
+    vec4 wx = max(vec4_splat(0.0), 1.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.x));
+    vec4 wy = max(vec4_splat(0.0), 1.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.y));
     wx /= (wx.x + wx.y + wx.z + wx.w);
     wy /= (wy.x + wy.y + wy.z + wy.w);
     float sum = 0.0;
