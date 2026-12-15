@@ -1337,31 +1337,12 @@ void main() {
             rpZ = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
         }
 
-        if (N.y > 0.5 && !udw) {
-            vec3 awWn = normalize(vec3(wp.x, -wp.y, wp.z));
-            float awDy = awWn.y;
-            vec2 awBase = vec2((1.0) * awWn.x, (1.0) * awWn.z) / max(awWn.y, 0.02) * (1.0) + wave * 0.05;
-            float awSiang = smoothstep(0.2, 0.8, wk);
-            float awShd = 0.0;
-            if (awSiang > 0.0 && awDy > 0.0 && hujand < 1.0) {
-                awShd = awanLapis(awBase, (0.04), gl_FragCoord.xy);
-            }
-            float awMask = awShd * smoothstep(0.0, 0.12, awDy) * (0.3) * (1.0 - shadowAir / 0.65) * skyOpenAir * (1.0 - hujand) * awSiang;
-            vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
-            _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
-        }
-
-        _finalColor.rgb = mix(_finalColor.rgb, _finalColor.rgb * vec3(0.7, 0.82, 1.0), shadowAir * (0.6 + wave * 0.4));
-
-        _finalColor.rgb += fresnel(f0, NdotV) * 0.7 * (1.0 - malamd) * skyOpenAir * airFrK;
-
-#if (1)
+        vec3 ssrCol = vec3_splat(0.0);
+        float ssrW = 0.0;
         {
             vec3 ssrRd = normalize(wp);
             if (N.y > 0.5 && !udw && ssrRd.y < 0.0 && hujand < (0.01)) {
-                float ssrWx = rpX;
-                float ssrWz = rpZ;
-                vec3 ssrNw = normalize(vec3(-ssrWx * (0.3), 1.0, -ssrWz * (0.3)));
+                vec3 ssrNw = normalize(vec3(-rpX * (0.3), 1.0, -rpZ * (0.3)));
                 vec3 ssrRf = reflect(ssrRd, ssrNw);
                 vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * (24.0), 1.0));
                 if (ssrC.w > 0.0) {
@@ -1373,32 +1354,36 @@ void main() {
                     float ssrEdge = saturate(max(max(ssrM.x, ssrM.y), 0.0) / (0.3));
                     ssrEdge = 1.0 - ssrEdge * ssrEdge * (3.0 - 2.0 * ssrEdge);
                     vec2 ssrF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
-                    vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
-                    float ssrLangit = 1.0;
-    #if (1)
-                    vec2 ssrN = ssrF;
-        #if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
-                    ssrN.y = 1.0 - ssrN.y;
-        #endif
-                    vec4 ssrFar = mul(u_invViewProj, vec4(ssrN * 2.0 - 1.0, 1.0, 1.0));
-                    vec3 ssrDir = ssrFar.xyz / ssrFar.w;
-                    float ssrDy = ssrDir.y / max(length(ssrDir), 0.0001);
-                    ssrLangit = 1.0 - smoothstep(-(0.04), (0.08) - (0.04), ssrDy);
-    #endif
-    #if (1)
-                    float ssrSkyD = length(ssrCol - fclr.rgb);
-                    float ssrMn = min(ssrCol.r, min(ssrCol.g, ssrCol.b));
-                    float ssrMx = max(ssrCol.r, max(ssrCol.g, ssrCol.b));
-                    float ssrAwan = smoothstep((0.82) - 0.08, (0.82), ssrMn) * (1.0 - smoothstep(0.06, 0.14, ssrMx - ssrMn));
-                    ssrLangit *= smoothstep((0.14) * 0.5, (0.14), ssrSkyD) * (1.0 - ssrAwan);
-    #endif
-                    float ssrFr = max(pow(1.0 - NdotV, (3.0)), (0.45));
-                    float ssrTutup = mix(1.0, saturate(uv1.y * 1.5), float((1)));
-                    float ssrK = ssrFr * ssrEdge * ssrTutup * ssrLangit * (1.0) * (1.0 - hujand);
-                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, ssrK);
-                    _finalColor.a = max(_finalColor.a, ssrK * (1.0));
+                    ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
+                    ssrW = ssrEdge * 0.85;
                 }
             }
+        }
+
+        if (N.y > 0.5 && !udw) {
+            vec3 awWn = normalize(vec3(wp.x, -wp.y, wp.z));
+            float awDy = awWn.y;
+            vec2 awBase = vec2((1.0) * awWn.x, (1.0) * awWn.z) / max(awWn.y, 0.02) * (1.0) + wave * 0.05;
+            float awSiang = smoothstep(0.2, 0.8, wk);
+            float awShd = 0.0;
+            if (awSiang > 0.0 && awDy > 0.0 && hujand < 1.0) {
+                awShd = awanLapis(awBase, (0.04), gl_FragCoord.xy);
+            }
+            float awMask = awShd * smoothstep(0.0, 0.12, awDy) * (0.3) * (1.0 - shadowAir / 0.65) * skyOpenAir * (1.0 - hujand) * awSiang * (1.0 - ssrW);
+            vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
+            _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
+        }
+
+        _finalColor.rgb = mix(_finalColor.rgb, _finalColor.rgb * vec3(0.7, 0.82, 1.0), shadowAir * (0.6 + wave * 0.4));
+
+        _finalColor.rgb += fresnel(f0, NdotV) * 0.7 * (1.0 - malamd) * skyOpenAir * airFrK * (1.0 - ssrW);
+
+#if (1)
+        if (ssrW > 0.0) {
+            float ssrFr = max(pow(1.0 - NdotV, (3.0)), (0.45));
+            float ssrK = ssrFr * ssrW * (1.0 - hujand);
+            _finalColor.rgb = mix(_finalColor.rgb, ssrCol, ssrK);
+            _finalColor.a = max(_finalColor.a, ssrK);
         }
 #endif
 
