@@ -40,6 +40,7 @@ uniform vec4 ViewPositionAndTime;
 uniform vec4 GameTimeOfDay;
 
 #define SUNRAY_AKTIF 1
+#define WATER_SPEC_KASAR 0.2
 #define SPEC_PBR_RELIEF 0
 #if SPEC_PBR_RELIEF
 #define SPEC_NORMAL Nm
@@ -1407,7 +1408,7 @@ void main() {
             float wRx = rpX;
             float wRz = rpZ;
             vec3 Nw = normalize(vec3(-wRx, 0.06 / max((0.15), 0.001), -wRz));
-            vec3 spC = ggxSunSpec(Nw, V, specS, 0.045, f0);
+            vec3 spC = ggxSunSpec(Nw, V, specS, WATER_SPEC_KASAR, f0);
             float spF = max(fresnel(vec3_splat(0.2), NdotV).x, (0.75));
             float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
 
