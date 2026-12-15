@@ -1283,6 +1283,38 @@ void main() {
         _finalColor.a = lenWp / 15.0;
         _finalColor.a *= 1.5;
 
+        // Screen-space water reflection ported from Transparent variant 6.
+        // wp is camera-relative in this material, matching u_viewProj.
+#if !defined(SEASONS)
+        float ssrDistance = length(wp);
+        if (ssrDistance > 0.0001 && ssrDistance < 96.0) {
+            vec3 ssrViewDir = wp / ssrDistance;
+            vec3 ssrNormal = normalize(cross(dFdx(p.xyz), dFdy(p.xyz)));
+            float ssrFacing = 1.0 - abs(dot(ssrViewDir, ssrNormal));
+            float ssrWeight = ssrFacing * ssrFacing;
+            ssrWeight *= ssrWeight * ssrFacing;
+
+            if (ssrWeight > 0.05) {
+                vec3 ssrReflectDir = ssrViewDir -
+                    2.0 * dot(ssrNormal, ssrViewDir) * ssrNormal;
+                vec4 ssrClip = mul(u_viewProj, vec4(wp + ssrReflectDir * 24.0, 1.0));
+
+                if (ssrClip.w > 0.0) {
+                    vec2 ssrUV = ssrClip.xy / ssrClip.w * 0.5 + 0.5;
+#if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
+                    ssrUV.y = 1.0 - ssrUV.y;
+#endif
+                    vec2 ssrOutside = max(-ssrUV, ssrUV - 1.0);
+                    float ssrEdge = clamp(max(max(ssrOutside.x, ssrOutside.y), 0.0) / 0.3, 0.0, 1.0);
+                    float ssrConfidence = 1.0 - ssrEdge * ssrEdge * (3.0 - 2.0 * ssrEdge);
+                    vec2 ssrSampleUV = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
+                    vec3 ssrColor = texture2DLod(s_ScreenBuffer, ssrSampleUV, 0.0).rgb;
+                    _finalColor.rgb = mix(_finalColor.rgb, ssrColor, max(ssrWeight, 0.22) * ssrConfidence);
+                }
+            }
+        }
+#endif
+
         _finalColor.rgb += wave * 0.1 * vec3(0.3, 0.5, 1.0) * 0.7 * malamd;
         _finalColor.rgb += wave * 0.1 * vec3_splat(1.0) * 0.3 * hujand;
 
