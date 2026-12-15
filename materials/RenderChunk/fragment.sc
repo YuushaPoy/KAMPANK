@@ -50,7 +50,7 @@ uniform vec4 GameTimeOfDay;
 
 SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
-#if SUNRAY_AKTIF && defined(OPAQUE) && !defined(SEASONS)
+#if (defined(TRANSPARENT) || (SUNRAY_AKTIF && defined(OPAQUE))) && !defined(SEASONS)
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
 #endif
 #if SUNRAY_AKTIF && defined(OPAQUE) && !defined(SEASONS)
