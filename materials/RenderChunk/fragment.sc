@@ -41,6 +41,7 @@ uniform vec4 GameTimeOfDay;
 
 #define SUNRAY_AKTIF 1
 #define WATER_SPEC_KASAR 0.2
+#define SSR_PUDAR 0.12
 #define SPEC_PBR_RELIEF 0
 #if SPEC_PBR_RELIEF
 #define SPEC_NORMAL Nm
@@ -1370,9 +1371,8 @@ void main() {
     #if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
                     ssrUV.y = 1.0 - ssrUV.y;
     #endif
-                    vec2 ssrM = max(-ssrUV, ssrUV - 1.0);
-                    float ssrEdge = saturate(max(max(ssrM.x, ssrM.y), 0.0) / (0.3));
-                    ssrEdge = 1.0 - ssrEdge * ssrEdge * (3.0 - 2.0 * ssrEdge);
+                    vec2 ssrIn = min(ssrUV, 1.0 - ssrUV);
+                    float ssrEdge = smoothstep(0.0, SSR_PUDAR, min(ssrIn.x, ssrIn.y));
                     vec2 ssrF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
                     vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
                     float ssrLangit = 1.0;
@@ -1496,9 +1496,8 @@ void main() {
         #if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
                         ssrUV.y = 1.0 - ssrUV.y;
         #endif
-                        vec2 ssrUM = max(-ssrUV, ssrUV - 1.0);
-                        float ssrUE = saturate(max(max(ssrUM.x, ssrUM.y), 0.0) / (0.3));
-                        ssrUE = 1.0 - ssrUE * ssrUE * (3.0 - 2.0 * ssrUE);
+                        vec2 ssrUI = min(ssrUV, 1.0 - ssrUV);
+                        float ssrUE = smoothstep(0.0, SSR_PUDAR, min(ssrUI.x, ssrUI.y));
                         vec2 ssrUF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
                         vec3 ssrUCol = texture2DLod(s_ScreenBuffer, ssrUF, 0.0).rgb;
                         snellTir = mix(snellTir, ssrUCol, (0.85) * ssrUE * ssrUm);
