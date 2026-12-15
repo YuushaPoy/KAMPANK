@@ -1036,7 +1036,6 @@ void main() {
     }
 
 #elif defined(ALPHA_TEST)
-    float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
     float dirAlpha = (max(min(N.r - N.b, 1.0), 0.0) + max(min(N.b - N.r, 1.0), 0.0));
 
     if (kolor.g > kolor.r) {
