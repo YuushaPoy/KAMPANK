@@ -1334,18 +1334,18 @@ void main() {
         float rpX = 0.0;
         float rpZ = 0.0;
         float rpSpec = specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
-        if (N.y > 0.5 && !udw && ((normalize(wp).y < 0.0 && hujand < (0.01)) || rpSpec > 0.0)) {
+        if (N.y > 0.5 && !udw && (normalize(wp).y < 0.0 || rpSpec > 0.0)) {
             rpX = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
             rpZ = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
         }
 
 #if (1)
-        {
-            vec3 ssrRd = normalize(wp);
-            if (N.y > 0.5 && !udw && ssrRd.y < 0.0 && hujand < (0.01)) {
-                float ssrWx = rpX;
-                float ssrWz = rpZ;
-                vec3 ssrNw = normalize(vec3(-ssrWx * (0.3), 1.0, -ssrWz * (0.3)));
+        if (N.y > 0.5 && !udw) {
+            float ssrDist = length(wp);
+            vec3 ssrRd = wp / max(ssrDist, 0.0001);
+            float ssrF5 = pow(1.0 - abs(ssrRd.y), 5.0);
+            if (ssrDist < 96.0 && ssrF5 > 0.05) {
+                vec3 ssrNw = normalize(vec3(-rpX * (0.3), 1.0, -rpZ * (0.3)));
                 vec3 ssrRf = reflect(ssrRd, ssrNw);
                 vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * (24.0), 1.0));
                 if (ssrC.w > 0.0) {
@@ -1357,30 +1357,9 @@ void main() {
                     float ssrEdge = smoothstep(0.0, SSR_PUDAR, min(ssrIn.x, ssrIn.y));
                     vec2 ssrF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
                     vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
-                    float ssrLangit = 1.0;
-    #if (1)
-                    vec2 ssrN = ssrF;
-        #if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
-                    ssrN.y = 1.0 - ssrN.y;
-        #endif
-                    vec4 ssrFar = mul(u_invViewProj, vec4(ssrN * 2.0 - 1.0, 1.0, 1.0));
-                    vec3 ssrDir = ssrFar.xyz / ssrFar.w;
-                    float ssrDy = ssrDir.y / max(length(ssrDir), 0.0001);
-                    ssrLangit = 1.0 - smoothstep(-(0.04), (0.08) - (0.04), ssrDy);
-    #endif
-    #if (1)
-                    float ssrSkyD = length(ssrCol - fclr.rgb);
-                    float ssrMn = min(ssrCol.r, min(ssrCol.g, ssrCol.b));
-                    float ssrMx = max(ssrCol.r, max(ssrCol.g, ssrCol.b));
-                    float ssrAwan = smoothstep((0.82) - 0.08, (0.82), ssrMn) * (1.0 - smoothstep(0.06, 0.14, ssrMx - ssrMn));
-                    ssrLangit *= smoothstep((0.14) * 0.5, (0.14), ssrSkyD) * (1.0 - ssrAwan);
-    #endif
-                    float ssrFr = max(pow(1.0 - NdotV, (3.0)), (0.45));
-                    float ssrTutup = mix(1.0, saturate(uv1.y * 1.5), float((1)));
-                    float ssrK = ssrFr * ssrEdge * ssrTutup * ssrLangit * (1.0) * (1.0 - hujand);
-                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, ssrK);
-                    _finalColor.a = max(_finalColor.a, ssrK * (1.0));
+                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrEdge);
                 }
+                _finalColor.a = mix(_finalColor.a, 1.0, ssrF5);
             }
         }
 #endif
@@ -1481,31 +1460,6 @@ void main() {
             langitS += vec3_splat(stM * (1.0));
 
             vec3 snellTir = snellAir * (0.5) * (0.3 + 0.7 * snellDay);
-
-    #if (1) && (1)
-
-            if (hujand < (0.01)) {
-                float ssrUm = 1.0 - smoothstep((0.661) - (0.03) * (3.0), (0.661) - (0.03), snellCos);
-                if (ssrUm > 0.001) {
-                    float ssrUx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
-                    float ssrUz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
-                    vec3 ssrUN = normalize(vec3(-ssrUx * (0.3), -1.0, -ssrUz * (0.3)));
-                    vec3 ssrUR = reflect(snellV, ssrUN);
-                    vec4 ssrUC = mul(u_viewProj, vec4(wp + ssrUR * (24.0), 1.0));
-                    if (ssrUC.w > 0.0) {
-                        vec2 ssrUV = ssrUC.xy / ssrUC.w * 0.5 + 0.5;
-        #if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
-                        ssrUV.y = 1.0 - ssrUV.y;
-        #endif
-                        vec2 ssrUI = min(ssrUV, 1.0 - ssrUV);
-                        float ssrUE = smoothstep(0.0, SSR_PUDAR, min(ssrUI.x, ssrUI.y));
-                        vec2 ssrUF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
-                        vec3 ssrUCol = texture2DLod(s_ScreenBuffer, ssrUF, 0.0).rgb;
-                        snellTir = mix(snellTir, ssrUCol, (0.85) * ssrUE * ssrUm);
-                    }
-                }
-            }
-    #endif
             _finalColor.rgb = mix(snellTir, langitS, snellWin) + vec3(0.2, 0.45, 0.6) * snellRim * 0.4 * snellDay;
             _finalColor.a = mix(0.95, 1.0, snellWin);
         }
