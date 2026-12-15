@@ -1358,8 +1358,7 @@ void main() {
                     float ssrEdge = smoothstep(0.0, SSR_PUDAR, min(ssrIn.x, ssrIn.y));
                     vec2 ssrF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
                     vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
-                    float ssrAda = 1.0 - smoothstep(0.96, 0.99, min(ssrCol.r, min(ssrCol.g, ssrCol.b)));
-                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrG * ssrEdge * ssrAda);
+                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrG * ssrEdge);
                 }
                 _finalColor.a = mix(_finalColor.a, 1.0, ssrF5 * ssrG);
             }
