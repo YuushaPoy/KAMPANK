@@ -41,9 +41,6 @@ uniform vec4 GameTimeOfDay;
 
 #define SUNRAY_AKTIF 1
 #define WATER_SPEC_KASAR 0.2
-#define SSR_PUDAR 0.12
-#define SSR_MAKS 0.4
-#define SSR_TERANG 0.85
 #define SPEC_PBR_RELIEF 0
 #if SPEC_PBR_RELIEF
 #define SPEC_NORMAL Nm
@@ -1336,38 +1333,10 @@ void main() {
         float rpX = 0.0;
         float rpZ = 0.0;
         float rpSpec = specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
-        if (N.y > 0.5 && !udw && (normalize(wp).y < 0.0 || rpSpec > 0.0)) {
+        if (N.y > 0.5 && !udw && rpSpec > 0.0) {
             rpX = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
             rpZ = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
         }
-
-#if (1)
-        if (N.y > 0.5 && !udw) {
-            float ssrDist = length(wp);
-            vec3 ssrRd = wp / max(ssrDist, 0.0001);
-            float ssrF5 = pow(1.0 - abs(ssrRd.y), 5.0);
-            float ssrG = smoothstep(0.05, 0.15, ssrF5);
-            if (ssrDist < 96.0 && ssrG > 0.0) {
-                vec3 ssrNw = normalize(vec3(-rpX * (0.3), 1.0, -rpZ * (0.3)));
-                vec3 ssrRf = reflect(ssrRd, ssrNw);
-                vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * (24.0), 1.0));
-                if (ssrC.w > 0.0) {
-                    vec2 ssrUV = ssrC.xy / ssrC.w * 0.5 + 0.5;
-    #if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
-                    ssrUV.y = 1.0 - ssrUV.y;
-    #endif
-                    vec2 ssrIn = min(ssrUV, 1.0 - ssrUV);
-                    float ssrEdge = smoothstep(0.0, SSR_PUDAR, min(ssrIn.x, ssrIn.y));
-                    vec2 ssrF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
-                    vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
-                    float ssrLum = dot(ssrCol, vec3(0.299, 0.587, 0.114));
-                    float ssrRedam = 1.0 - SSR_TERANG * smoothstep(0.6, 0.95, ssrLum);
-                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, min(max(ssrF5, 0.22), SSR_MAKS) * ssrG * ssrEdge * (1.0 - smoothstep(40.0, 96.0, ssrDist)) * ssrRedam);
-                }
-                _finalColor.a = mix(_finalColor.a, 1.0, ssrF5 * ssrG);
-            }
-        }
-#endif
 
         if (N.y > 0.5 && !udw) {
             vec3 awWn = normalize(vec3(wp.x, -wp.y, wp.z));
@@ -1416,6 +1385,40 @@ void main() {
         starAir *= 1.0 - smoothstep(30.0, 80.0, lenWp);
         _finalColor.rgb += vec3(0.8, 0.9, 1.0) * starAir * 1.2;
         _finalColor.a = max(_finalColor.a, starAir * 0.9);
+
+        float ssrDist = length(wp);
+        if (ssrDist > 0.0001 && ssrDist < 96.0) {
+            vec3 ssrRd = wp / ssrDist;
+            float ssrF1 = 1.0 - abs(dot(ssrRd, N));
+            float ssrF5 = ssrF1 * ssrF1 * (ssrF1 * ssrF1 * ssrF1);
+            if (ssrF5 > 0.05) {
+                vec3 ssrNb = N;
+                if (ssrDist < 48.0) {
+                    vec2 ssrH = vec2(dot(texture2DLod(s_MatTexture, v_texcoord0 + vec2(0.001953125, 0.0), 0.0).xyz, vec3_splat(0.4)), dot(texture2DLod(s_MatTexture, v_texcoord0 + vec2(0.0, 0.0009765625), 0.0).xyz, vec3_splat(0.4)));
+                    float ssrH0 = dot(texture2DLod(s_MatTexture, v_texcoord0, 0.0).xyz, vec3_splat(0.4));
+                    vec2 ssrG = ((vec2_splat(ssrH0) - ssrH) * 0.0003) / vec2(0.001953125, 0.0009765625);
+                    vec3 ssrV = normalize(vec3(ssrG, 1.0));
+                    vec3 ssrT = vec3(abs(N.y) + N.z, 0.0, N.x);
+                    vec3 ssrB = vec3(0.0, -abs(N.x) - abs(N.z), abs(N.y));
+                    ssrNb = ssrT * ssrV.x + ssrB * ssrV.y + N * ssrV.z;
+                }
+                vec3 ssrNn = normalize(mix(N, ssrNb, 0.3));
+                vec3 ssrRf = ssrRd - 2.0 * dot(ssrNn, ssrRd) * ssrNn;
+                vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * 24.0, 1.0));
+                if (ssrC.w > 0.0) {
+                    vec2 ssrUV = ssrC.xy / ssrC.w * 0.5 + 0.5;
+    #if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
+                    ssrUV.y = 1.0 - ssrUV.y;
+    #endif
+                    vec2 ssrM = max(-ssrUV, ssrUV - 1.0);
+                    float ssrE = clamp(max(max(ssrM.x, ssrM.y), 0.0) / 0.3, 0.0, 1.0);
+                    ssrE = 1.0 - ssrE * ssrE * (3.0 - 2.0 * ssrE);
+                    vec3 ssrCol = texture2DLod(s_ScreenBuffer, clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998), 0.0).rgb;
+                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrE);
+                }
+                _finalColor.a = mix(_finalColor.a, 1.0, ssrF5);
+            }
+        }
 
         float uw = float(fctl.x == 0.0 && fctl.y < 0.8 && (FogColor.z > FogColor.x || FogColor.y > FogColor.x));
         if (uw > 0.5 && N.y < -0.5) {
