@@ -1097,7 +1097,6 @@ void main() {
     shadow *= (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd);
 #endif
     shadow = mix(0.0, SM_KUAT, shadow);
-    float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
 
 #if (1)
     if (N.y > -0.5) {
@@ -1168,6 +1167,7 @@ void main() {
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
 
+    float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
     if (akhir) {
         vec3 ec = _finalColor.rgb * (4.0) * endK;
         ec = saturation(ec, (0.7));
