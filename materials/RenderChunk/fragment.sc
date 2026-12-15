@@ -926,6 +926,7 @@ void main() {
         _finalColor.rgb += vec3(1.0, 0.55, 0.2) * glow * 0.6 * (1.0 - saturate(_finalColor.rgb));
     }
 
+    float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
 
     if (udw && !(nether && akhir)) {
         _finalColor.rgb *= (vec3(0.3, 1.1, 0.85));
@@ -996,20 +997,6 @@ void main() {
         _finalColor.rgb = mix(nBefore, _finalColor.rgb, nbNW);
     }
 
-                        vec2 ssrOutside = max(-ssrUV, ssrUV - 1.0);
-                        float ssrEdge = clamp(max(max(ssrOutside.x, ssrOutside.y), 0.0) / 0.3, 0.0, 1.0);
-                        float ssrConfidence = 1.0 - ssrEdge * ssrEdge * (3.0 - 2.0 * ssrEdge);
-                        vec2 ssrSampleUV = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
-                        vec3 ssrColor = texture2DLod(s_ScreenBuffer, ssrSampleUV, 0.0).rgb;
-                        float ssrMaterialWeight = max(ssrWeight, 0.22) * ssrConfidence;
-                        _finalColor.rgb = mix(_finalColor.rgb, ssrColor, ssrMaterialWeight);
-                    }
-                }
-            }
-        }
-    }
-#endif
-
     {
         float oreGlow = oreGlowCode(oreTex.w);
         if (v_ditheringAndMaskTinting.y > 0.5) {
@@ -1024,7 +1011,7 @@ void main() {
     }
 
     if (akhir) {
-        vec3 ec = _finalColor.rgb * (4.0) * ((fctl.x < 0.01) ? (0.55) : 1.0);
+        vec3 ec = _finalColor.rgb * (4.0) * endK;
         ec = saturation(ec, (0.7));
         vec3 eo = max(ec - vec3_splat((0.7)), vec3_splat(0.0));
         float ek = 1.0 - (0.7);
@@ -1096,7 +1083,7 @@ void main() {
     shadow *= (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd);
 #endif
     shadow = mix(0.0, SM_KUAT, shadow);
-
+    float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
 
 #if (1)
     if (N.y > -0.5) {
@@ -1168,7 +1155,7 @@ void main() {
     }
 
     if (akhir) {
-        vec3 ec = _finalColor.rgb * (4.0) * ((fctl.x < 0.01) ? (0.55) : 1.0);
+        vec3 ec = _finalColor.rgb * (4.0) * endK;
         ec = saturation(ec, (0.7));
         vec3 eo = max(ec - vec3_splat((0.7)), vec3_splat(0.0));
         float ek = 1.0 - (0.7);
@@ -1295,8 +1282,6 @@ void main() {
 
         _finalColor.a = lenWp / 15.0;
         _finalColor.a *= 1.5;
-
-
 
         _finalColor.rgb += wave * 0.1 * vec3(0.3, 0.5, 1.0) * 0.7 * malamd;
         _finalColor.rgb += wave * 0.1 * vec3_splat(1.0) * 0.3 * hujand;
@@ -1425,31 +1410,6 @@ void main() {
             _finalColor.a = mix(0.95, 1.0, snellWin);
         }
     }
-
-    // Screen-space reflection for the whole TRANSPARENT pass (not water-only).
-    // Keep this after water/non-water shading so every transparent material can use it.
-#if !defined(SEASONS)
-    {
-        float ssrDistance = length(wp);
-        if (ssrDistance > 0.0001 && ssrDistance < 96.0) {
-            vec3 ssrViewDir = wp / ssrDistance;
-            vec3 ssrNormalRaw = cross(dFdx(wp), dFdy(wp));
-            float ssrNormalLen = length(ssrNormalRaw);
-            if (ssrNormalLen > 0.00001) {
-                vec3 ssrNormal = ssrNormalRaw / ssrNormalLen;
-                float ssrFacing = 1.0 - abs(dot(ssrViewDir, ssrNormal));
-                float ssrWeight = ssrFacing * ssrFacing;
-                ssrWeight *= ssrWeight * ssrFacing;
-                if (ssrWeight > 0.05) {
-                    vec3 ssrReflectDir = ssrViewDir -
-                        2.0 * dot(ssrNormal, ssrViewDir) * ssrNormal;
-                    vec4 ssrClip = mul(u_viewProj, vec4(wp + ssrReflectDir * 24.0, 1.0));
-                    if (ssrClip.w > 0.0) {
-                        vec2 ssrUV = ssrClip.xy / ssrClip.w * 0.5 + 0.5;
-#if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
-                        ssrUV.y = 1.0 - ssrUV.y;
-#endif
-
 
     {
         float oreGlow = oreGlowCode(oreTex.w);
