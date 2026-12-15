@@ -1344,7 +1344,8 @@ void main() {
             float ssrDist = length(wp);
             vec3 ssrRd = wp / max(ssrDist, 0.0001);
             float ssrF5 = pow(1.0 - abs(ssrRd.y), 5.0);
-            if (ssrDist < 96.0 && ssrF5 > 0.05) {
+            float ssrG = smoothstep(0.05, 0.15, ssrF5);
+            if (ssrDist < 96.0 && ssrG > 0.0) {
                 vec3 ssrNw = normalize(vec3(-rpX * (0.3), 1.0, -rpZ * (0.3)));
                 vec3 ssrRf = reflect(ssrRd, ssrNw);
                 vec4 ssrC = mul(u_viewProj, vec4(wp + ssrRf * (24.0), 1.0));
@@ -1357,9 +1358,10 @@ void main() {
                     float ssrEdge = smoothstep(0.0, SSR_PUDAR, min(ssrIn.x, ssrIn.y));
                     vec2 ssrF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
                     vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
-                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrEdge);
+                    float ssrAda = 1.0 - smoothstep(0.96, 0.99, min(ssrCol.r, min(ssrCol.g, ssrCol.b)));
+                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrG * ssrEdge * ssrAda);
                 }
-                _finalColor.a = mix(_finalColor.a, 1.0, ssrF5);
+                _finalColor.a = mix(_finalColor.a, 1.0, ssrF5 * ssrG);
             }
         }
 #endif
