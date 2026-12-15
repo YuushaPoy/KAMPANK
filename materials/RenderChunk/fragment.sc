@@ -42,6 +42,7 @@ uniform vec4 GameTimeOfDay;
 #define SUNRAY_AKTIF 1
 #define WATER_SPEC_KASAR 0.2
 #define SSR_PUDAR 0.12
+#define SSR_MAKS 0.55
 #define SPEC_PBR_RELIEF 0
 #if SPEC_PBR_RELIEF
 #define SPEC_NORMAL Nm
@@ -1358,7 +1359,7 @@ void main() {
                     float ssrEdge = smoothstep(0.0, SSR_PUDAR, min(ssrIn.x, ssrIn.y));
                     vec2 ssrF = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
                     vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrF, 0.0).rgb;
-                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrG * ssrEdge);
+                    _finalColor.rgb = mix(_finalColor.rgb, ssrCol, min(max(ssrF5, 0.22), SSR_MAKS) * ssrG * ssrEdge * (1.0 - smoothstep(40.0, 96.0, ssrDist)));
                 }
                 _finalColor.a = mix(_finalColor.a, 1.0, ssrF5 * ssrG);
             }
