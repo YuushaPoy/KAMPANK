@@ -997,29 +997,6 @@ void main() {
         _finalColor.rgb = mix(nBefore, _finalColor.rgb, nbNW);
     }
 
-    // Screen-space reflection for the whole TRANSPARENT pass (not water-only).
-    // Keep this after water/non-water shading so every transparent material can use it.
-#if !defined(SEASONS)
-    {
-        float ssrDistance = length(wp);
-        if (ssrDistance > 0.0001 && ssrDistance < 96.0) {
-            vec3 ssrViewDir = wp / ssrDistance;
-            vec3 ssrNormalRaw = cross(dFdx(wp), dFdy(wp));
-            float ssrNormalLen = length(ssrNormalRaw);
-            if (ssrNormalLen > 0.00001) {
-                vec3 ssrNormal = ssrNormalRaw / ssrNormalLen;
-                float ssrFacing = 1.0 - abs(dot(ssrViewDir, ssrNormal));
-                float ssrWeight = ssrFacing * ssrFacing;
-                ssrWeight *= ssrWeight * ssrFacing;
-                if (ssrWeight > 0.05) {
-                    vec3 ssrReflectDir = ssrViewDir -
-                        2.0 * dot(ssrNormal, ssrViewDir) * ssrNormal;
-                    vec4 ssrClip = mul(u_viewProj, vec4(wp + ssrReflectDir * 24.0, 1.0));
-                    if (ssrClip.w > 0.0) {
-                        vec2 ssrUV = ssrClip.xy / ssrClip.w * 0.5 + 0.5;
-#if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
-                        ssrUV.y = 1.0 - ssrUV.y;
-#endif
                         vec2 ssrOutside = max(-ssrUV, ssrUV - 1.0);
                         float ssrEdge = clamp(max(max(ssrOutside.x, ssrOutside.y), 0.0) / 0.3, 0.0, 1.0);
                         float ssrConfidence = 1.0 - ssrEdge * ssrEdge * (3.0 - 2.0 * ssrEdge);
@@ -1449,6 +1426,31 @@ void main() {
             _finalColor.a = mix(0.95, 1.0, snellWin);
         }
     }
+
+    // Screen-space reflection for the whole TRANSPARENT pass (not water-only).
+    // Keep this after water/non-water shading so every transparent material can use it.
+#if !defined(SEASONS)
+    {
+        float ssrDistance = length(wp);
+        if (ssrDistance > 0.0001 && ssrDistance < 96.0) {
+            vec3 ssrViewDir = wp / ssrDistance;
+            vec3 ssrNormalRaw = cross(dFdx(wp), dFdy(wp));
+            float ssrNormalLen = length(ssrNormalRaw);
+            if (ssrNormalLen > 0.00001) {
+                vec3 ssrNormal = ssrNormalRaw / ssrNormalLen;
+                float ssrFacing = 1.0 - abs(dot(ssrViewDir, ssrNormal));
+                float ssrWeight = ssrFacing * ssrFacing;
+                ssrWeight *= ssrWeight * ssrFacing;
+                if (ssrWeight > 0.05) {
+                    vec3 ssrReflectDir = ssrViewDir -
+                        2.0 * dot(ssrNormal, ssrViewDir) * ssrNormal;
+                    vec4 ssrClip = mul(u_viewProj, vec4(wp + ssrReflectDir * 24.0, 1.0));
+                    if (ssrClip.w > 0.0) {
+                        vec2 ssrUV = ssrClip.xy / ssrClip.w * 0.5 + 0.5;
+#if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
+                        ssrUV.y = 1.0 - ssrUV.y;
+#endif
+
 
     {
         float oreGlow = oreGlowCode(oreTex.w);
