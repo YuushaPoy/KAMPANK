@@ -1037,6 +1037,7 @@ void main() {
     }
 
 #elif defined(ALPHA_TEST)
+    float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
     float dirAlpha = (max(min(N.r - N.b, 1.0), 0.0) + max(min(N.b - N.r, 1.0), 0.0));
 
     if (kolor.g > kolor.r) {
@@ -1097,7 +1098,7 @@ void main() {
     shadow *= (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd) * (1.0 - malamd);
 #endif
     shadow = mix(0.0, SM_KUAT, shadow);
-    float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
+
 
 #if (1)
     if (N.y > -0.5) {
