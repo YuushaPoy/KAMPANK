@@ -1433,17 +1433,7 @@ void main() {
         float ssrF1 = 1.0 - abs(dot(ssrRd, ssrFn));
         float ssrF5 = (ssrF1 * ssrF1) * ((ssrF1 * ssrF1) * ssrF1);
         if (ssrF5 > 0.05) {
-            vec3 ssrNb = ssrFn;
-            if (ssrDist < 48.0) {
-                vec2 ssrH = vec2(dot(texture2DLod(s_MatTexture, v_texcoord0 + vec2(0.001953125, 0.0), 0.0).xyz, vec3_splat(0.4)), dot(texture2DLod(s_MatTexture, v_texcoord0 + vec2(0.0, 0.0009765625), 0.0).xyz, vec3_splat(0.4)));
-                float ssrH0 = dot(texture2DLod(s_MatTexture, v_texcoord0, 0.0).xyz, vec3_splat(0.4));
-                vec3 ssrV = vec3(((vec2_splat(ssrH0) - ssrH) * 0.0003) / vec2(0.001953125, 0.0009765625), 1.0);
-                vec3 ssrT = vec3(abs(ssrFn.y) + ssrFn.z, 0.0, ssrFn.x);
-                vec3 ssrB = vec3(0.0, -abs(ssrFn.x) - abs(ssrFn.z), abs(ssrFn.y));
-                ssrV = normalize(ssrV);
-                ssrNb = ssrT * ssrV.x + ssrB * ssrV.y + ssrFn * ssrV.z;
-            }
-            vec3 ssrNn = normalize(mix(ssrFn, ssrNb, 0.3));
+            vec3 ssrNn = ssrFn;
             vec4 ssrC = mul(u_viewProj, vec4(wp + (ssrRd - (2.0 * (dot(ssrNn, ssrRd) * ssrNn))) * 24.0, 1.0));
             if (ssrC.w > 0.0) {
                 vec2 ssrUV = (ssrC.xy / ssrC.w) * 0.5 + 0.5;
