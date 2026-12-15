@@ -926,7 +926,6 @@ void main() {
         _finalColor.rgb += vec3(1.0, 0.55, 0.2) * glow * 0.6 * (1.0 - saturate(_finalColor.rgb));
     }
 
-    float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
 
     if (udw && !(nether && akhir)) {
         _finalColor.rgb *= (vec3(0.3, 1.1, 0.85));
@@ -1025,7 +1024,7 @@ void main() {
     }
 
     if (akhir) {
-        vec3 ec = _finalColor.rgb * (4.0) * endK;
+        vec3 ec = _finalColor.rgb * (4.0) * ((fctl.x < 0.01) ? (0.55) : 1.0);
         ec = saturation(ec, (0.7));
         vec3 eo = max(ec - vec3_splat((0.7)), vec3_splat(0.0));
         float ek = 1.0 - (0.7);
@@ -1170,7 +1169,7 @@ void main() {
     }
 
     if (akhir) {
-        vec3 ec = _finalColor.rgb * (4.0) * endK;
+        vec3 ec = _finalColor.rgb * (4.0) * ((fctl.x < 0.01) ? (0.55) : 1.0);
         ec = saturation(ec, (0.7));
         vec3 eo = max(ec - vec3_splat((0.7)), vec3_splat(0.0));
         float ek = 1.0 - (0.7);
