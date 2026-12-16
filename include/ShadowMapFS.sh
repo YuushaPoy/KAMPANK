@@ -3,72 +3,45 @@
 
 #include <ShadowMap.sh>
 
-SAMPLER2D_AUTOREG(s_ShadowMap);
-SAMPLER2D_AUTOREG(s_ShadowColor);
-SAMPLER2D_AUTOREG(s_ShadowAll);
+SAMPLER2D_HIGHP_AUTOREG(s_ShadowMap, 0);
+SAMPLER2D_HIGHP_AUTOREG(s_ShadowColor, 0);
+SAMPLER2D_HIGHP_AUTOREG(s_ShadowAll, 0);
 
-vec3 smTint(vec2 uv, float z) {
-    if (texture2DLod(s_ShadowAll, uv, 0.0).x >= z) {
+//satu texel peta: 1 = terang, 0 = tertutup, selain itu warna tembus (kaca/air)
+vec3 smTexel(vec2 uv, float zr, float kz, float zb) {
+#if SM_CAST_TRANS
+    float gA = texture2DLod(s_ShadowAll, uv, 0.0).x;
+    if ((zr - gA) * kz <= zb) {
         return vec3_splat(1.0);
     }
-    vec3 c = texture2DLod(s_ShadowColor, uv, 0.0).xyz;
-    return mix(vec3_splat(1.0), c / max(max(c.x, c.y), max(c.z, 0.001)), 0.85) * 0.7;
-}
-
-float smTap(vec2 uv, float z, vec2 lo, vec2 hi) {
-    return step(texture2DLod(s_ShadowMap, clamp(uv, lo, hi), 0.0).x + 0.00001, z);
-}
-
-//pcf tent 4x4 di dalam tile cascade, interior diloncati
-float smOcc(vec2 uv, float z, vec2 lo, vec2 hi) {
-#if SM_TAP < 2
-    return smTap(uv, z, lo, hi);
+#endif
+    float gO = texture2DLod(s_ShadowMap, uv, 0.0).x;
+    float oO = step(zb, (zr - gO) * kz);
+#if SM_CAST_TRANS
+    float gl = clamp((gO - gA) * kz * 50.0, 0.0, 1.0);
+    vec3 tint = vec3_splat(1.0);
+    if (gl > 0.0) {
+        vec3 c = texture2DLod(s_ShadowColor, uv, 0.0).xyz;
+        tint = mix(vec3_splat(1.0), c / max(max(c.x, c.y), max(c.z, 0.001)), 0.85) * 0.7;
+    }
+    return (1.0 - oO) * mix(vec3_splat(1.0), tint, gl);
 #else
-    vec2 sz = vec2(3.0 * ShadowRes.x, ShadowRes.x);
-    vec2 p = uv * sz - 0.5;
-    vec2 f = fract(p);
-    vec2 b = (floor(p) + 0.5) / sz;
-    vec2 d = 1.0 / sz;
-    float c0 = smTap(b + vec2(-d.x, -d.y), z, lo, hi);
-    float c1 = smTap(b + vec2(2.0 * d.x, -d.y), z, lo, hi);
-    float c2 = smTap(b + vec2(-d.x, 2.0 * d.y), z, lo, hi);
-    float c3 = smTap(b + vec2(2.0 * d.x, 2.0 * d.y), z, lo, hi);
-    float c4 = smTap(b, z, lo, hi);
-    float c5 = smTap(b + d, z, lo, hi);
-    if (c0 == c1 && c1 == c2 && c2 == c3 && c3 == c4 && c4 == c5) {
-        return c0;
-    }
-    vec4 wx = max(vec4_splat(0.0), 1.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.x));
-    vec4 wy = max(vec4_splat(0.0), 1.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.y));
-    wx /= (wx.x + wx.y + wx.z + wx.w);
-    wy /= (wy.x + wy.y + wy.z + wy.w);
-    float sum = 0.0;
-    for (int j = 0; j < 4; j++) {
-        float wyj = (j == 0) ? wy.x : ((j == 1) ? wy.y : ((j == 2) ? wy.z : wy.w));
-        float oy = float(j) - 1.0;
-        float row = 0.0;
-        for (int i = 0; i < 4; i++) {
-            float wxi = (i == 0) ? wx.x : ((i == 1) ? wx.y : ((i == 2) ? wx.z : wx.w));
-            row += wxi * smTap(b + vec2(float(i) - 1.0, oy) * d, z, lo, hi);
-        }
-        sum += wyj * row;
-    }
-    return sum;
+    return vec3_splat(1.0 - oO);
 #endif
 }
 
-//terang satu cascade: p = posisi di tile (-1..1), tile 0..2, dl = arah geser normal di ruang cahaya
-float smCascade(vec2 p, float tile, float z, float rad, vec3 dl, float slope) {
-    float tx = 2.0 * rad / ShadowRes.x;
-    float off = tx * SM_NGESER;
-    p += dl.xy * (off / rad);
-    float zc = z + dl.z * off / (2.0 * ShadowCull.y) - (SM_BIAS + tx * slope * SM_MIRING) / (2.0 * ShadowCull.y);
-    float hu = 0.5 / (3.0 * ShadowRes.x);
-    float hv = 0.5 / ShadowRes.x;
-    vec2 uv = vec2((p.x * 0.5 + 0.5 + tile) * (1.0 / 3.0), p.y * 0.5 + 0.5);
-    vec2 lo = vec2(tile * (1.0 / 3.0) + hu, hv);
-    vec2 hi = vec2((tile + 1.0) * (1.0 / 3.0) - hu, 1.0 - hv);
-    return 1.0 - smOcc(uv, zc, lo, hi);
+//ambil satu cascade: p0 = posisi peta, ci = cascade, g = kemiringan permukaan
+vec3 smSample(float zr, vec2 p0, float ci, float g) {
+    float sc = smSkala(ci);
+    float s = ShadowRes.x;
+    float rad = ShadowCull.x * 0.5 / sc;
+    float tx = 2.0 * rad / s;
+    float kz = 2.0 * (ShadowCull.y * 0.75);
+    float zb = 0.012 + tx * g * 0.5;
+    vec2 p = p0 * sc + smFase(ci);
+    vec2 c = clamp(floor((p * 0.5 + 0.5) * s), vec2_splat(0.0), vec2_splat(s - 1.0));
+    vec2 uv = (vec2(c.x + ci * s, c.y) + 0.5) / vec2(3.0 * s, s);
+    return smTexel(uv, zr, kz, zb);
 }
 
 //terang bayangan: 1 = kena cahaya, 0 = gelap penuh
@@ -82,52 +55,31 @@ vec3 smLit(vec4 sh, vec3 n, vec3 l, vec2 fc) {
     if (k <= 0.0) {
         return vec3_splat(0.0);
     }
-    highp vec2 p2 = sh.xy * 2.0 - 1.0;
-    if (abs(p2.x) >= 1.0 || abs(p2.y) >= 1.0) {
+    if (sh.z <= 0.0 || sh.z >= 1.0) {
         return vec3_splat(k);
     }
-    float cr = cos(SM_PUTAR);
-    float sr = sin(SM_PUTAR);
-    vec3 nr = vec3(cr * n.x - sr * n.z, n.y, sr * n.x + cr * n.z);
-    vec3 lr = vec3(cr * l.x - sr * l.z, l.y, sr * l.x + cr * l.z);
-    vec3 dl = vec3(nr.z, dot(nr, vec3(lr.y, -lr.x, 0.0)), -dot(nr, lr));
-    highp vec2 p1 = p2 * (ShadowCull.x / SM_RAD1);
-    highp vec2 p0 = p2 * (ShadowCull.x / SM_RAD0);
-    highp float slope = clamp(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.1), 0.0, 5.0);
-    highp float d0 = max(abs(p0.x), abs(p0.y));
-    highp float d1 = max(abs(p1.x), abs(p1.y));
-    highp float lit;
-    highp vec2 uvT;
-    highp float radT;
-    if (d0 < 1.0) {
-        lit = smCascade(p0, 0.0, sh.z, SM_RAD0, dl, slope);
-        if (d0 > 0.85) {
-            lit = mix(lit, smCascade(p1, 1.0, sh.z, SM_RAD1, dl, slope), smoothstep(0.85, 1.0, d0));
-        }
-        uvT = vec2((p0.x * 0.5 + 0.5) * (1.0 / 3.0), p0.y * 0.5 + 0.5);
-        radT = SM_RAD0;
-    } else if (d1 < 1.0) {
-        lit = smCascade(p1, 1.0, sh.z, SM_RAD1, dl, slope);
-        if (d1 > 0.85) {
-            lit = mix(lit, smCascade(p2, 2.0, sh.z, ShadowCull.x, dl, slope), smoothstep(0.85, 1.0, d1));
-        }
-        uvT = vec2((p1.x * 0.5 + 0.5 + 1.0) * (1.0 / 3.0), p1.y * 0.5 + 0.5);
-        radT = SM_RAD1;
-    } else {
-        lit = smCascade(p2, 2.0, sh.z, ShadowCull.x, dl, slope);
-        uvT = vec2((p2.x * 0.5 + 0.5 + 2.0) * (1.0 / 3.0), p2.y * 0.5 + 0.5);
-        radT = ShadowCull.x;
+    highp vec2 p0 = (sh.xy * 2.0 - 1.0) * 1.5;
+    highp float m = max(abs(p0.x), abs(p0.y));
+    if (m >= 0.98) {
+        return vec3_splat(k);
     }
-    vec3 res = vec3_splat(lit);
-#if SM_CAST_TRANS
-    if (lit > 0.0) {
-        res *= smTint(uvT, sh.z - (SM_BIAS + 2.0 * radT / ShadowRes.x * slope * SM_MIRING) / (2.0 * ShadowCull.y));
+    highp float g = clamp(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.1), 0.0, 2.5);
+    float ci = 2.0;
+    if (m * 4.0 < 0.96) {
+        ci = 0.0;
+    } else if (m * 2.0 < 0.96) {
+        ci = 1.0;
     }
-#endif
-    vec2 a = abs(p2);
-    float e = clamp((max(a.x, a.y) - 0.85) / 0.15, 0.0, 1.0);
-    e = e * e * (3.0 - 2.0 * e);
-    return min(mix(vec3_splat(1.0), res, (1.0 - e) * sh.w), vec3_splat(k));
+    vec3 vis = smSample(sh.z, p0, ci, g);
+    if (ci < 1.5) {
+        float sc = smSkala(ci);
+        float bl = smoothstep(0.78, 0.96, m * sc);
+        if (bl > 0.0) {
+            vis = mix(vis, smSample(sh.z, p0, ci + 1.0, g), bl);
+        }
+    }
+    float edge = 1.0 - smoothstep(0.80, 0.98, m);
+    return min(mix(vec3_splat(1.0), vis, sh.w * edge), vec3_splat(k));
 }
 
 //kekuatan bayangan 0..1 dari hasil smLit
