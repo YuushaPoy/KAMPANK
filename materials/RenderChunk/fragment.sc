@@ -41,7 +41,7 @@ uniform vec4 GameTimeOfDay;
 
 #define SSR_DASAR 0.45
 #define SSR_KUAT 1.4
-#define SSR_OMBAK 1.0
+#define SSR_OMBAK 0.3
 #define SSR_METAL 0.7
 #define SSR_OPAQUE 0
 #define WATER_SPEC_KASAR 0.2
