@@ -7,26 +7,64 @@ SAMPLER2D_HIGHP_AUTOREG(s_ShadowMap, 0);
 SAMPLER2D_HIGHP_AUTOREG(s_ShadowColor, 0);
 SAMPLER2D_HIGHP_AUTOREG(s_ShadowAll, 0);
 
-//satu texel peta: 1 = terang, 0 = tertutup, selain itu warna tembus (kaca/air)
-vec3 smTexel(vec2 uv, float zr, float kz, float zb) {
+//satu texel peta: 1 = ada penutup, dibaca dari peta opak
+float smTap(vec2 t, float tile, float s, float zr, float kz, float zb) {
+    vec2 uv = (vec2(clamp(t.x, 0.0, s - 1.0) + tile * s, clamp(t.y, 0.0, s - 1.0)) + 0.5) / vec2(3.0 * s, s);
+    return step(zb, (zr - texture2DLod(s_ShadowMap, uv, 0.0).x) * kz);
+}
+
+//warna tembus (kaca/air) di texel pusat, 1 = tidak ada
+vec3 smTint(vec2 uv, float zr, float kz, float zb) {
 #if SM_CAST_TRANS
     float gA = texture2DLod(s_ShadowAll, uv, 0.0).x;
     if ((zr - gA) * kz <= zb) {
         return vec3_splat(1.0);
     }
-#endif
     float gO = texture2DLod(s_ShadowMap, uv, 0.0).x;
-    float oO = step(zb, (zr - gO) * kz);
-#if SM_CAST_TRANS
     float gl = clamp((gO - gA) * kz * 50.0, 0.0, 1.0);
     vec3 tint = vec3_splat(1.0);
     if (gl > 0.0) {
         vec3 c = texture2DLod(s_ShadowColor, uv, 0.0).xyz;
         tint = mix(vec3_splat(1.0), c / max(max(c.x, c.y), max(c.z, 0.001)), 0.85) * 0.7;
     }
-    return (1.0 - oO) * mix(vec3_splat(1.0), tint, gl);
+    return mix(vec3_splat(1.0), tint, gl);
 #else
-    return vec3_splat(1.0 - oO);
+    return vec3_splat(1.0);
+#endif
+}
+
+//penutup tersaring: pcf tent 4x4, interior diloncati
+float smOcc(vec2 p, float tile, float s, float zr, float kz, float zb) {
+    vec2 t = (p * 0.5 + 0.5) * s - 0.5;
+#if SM_PCF
+    vec2 f = fract(t);
+    vec2 b = floor(t);
+    float c4 = smTap(b, tile, s, zr, kz, zb);
+    float c0 = smTap(b + vec2(-1.0, -1.0), tile, s, zr, kz, zb);
+    float c1 = smTap(b + vec2(2.0, -1.0), tile, s, zr, kz, zb);
+    float c2 = smTap(b + vec2(-1.0, 2.0), tile, s, zr, kz, zb);
+    float c3 = smTap(b + vec2(2.0, 2.0), tile, s, zr, kz, zb);
+    float c5 = smTap(b + vec2(1.0, 1.0), tile, s, zr, kz, zb);
+    if (c0 == c1 && c1 == c2 && c2 == c3 && c3 == c4 && c4 == c5) {
+        return c0;
+    }
+    vec4 wx = max(vec4_splat(0.0), 1.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.x));
+    vec4 wy = max(vec4_splat(0.0), 1.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.y));
+    wx /= (wx.x + wx.y + wx.z + wx.w);
+    wy /= (wy.x + wy.y + wy.z + wy.w);
+    float sum = 0.0;
+    for (int j = 0; j < 4; j++) {
+        float wyj = (j == 0) ? wy.x : ((j == 1) ? wy.y : ((j == 2) ? wy.z : wy.w));
+        float row = 0.0;
+        for (int i = 0; i < 4; i++) {
+            float wxi = (i == 0) ? wx.x : ((i == 1) ? wx.y : ((i == 2) ? wx.z : wx.w));
+            row += wxi * smTap(b + vec2(float(i) - 1.0, float(j) - 1.0), tile, s, zr, kz, zb);
+        }
+        sum += wyj * row;
+    }
+    return sum;
+#else
+    return smTap(floor(t + 0.5), tile, s, zr, kz, zb);
 #endif
 }
 
@@ -37,11 +75,21 @@ vec3 smSample(float zr, vec2 p0, float ci, float g) {
     float rad = ShadowCull.x * 0.5 / sc;
     float tx = 2.0 * rad / s;
     float kz = 2.0 * (ShadowCull.y * 0.75);
+#if SM_PCF
+    float zb = 0.012 + tx * g * SM_BIAS_PCF;
+#else
     float zb = 0.012 + tx * g * 0.5;
+#endif
     vec2 p = p0 * sc + smFase(ci);
-    vec2 c = clamp(floor((p * 0.5 + 0.5) * s), vec2_splat(0.0), vec2_splat(s - 1.0));
-    vec2 uv = (vec2(c.x + ci * s, c.y) + 0.5) / vec2(3.0 * s, s);
-    return smTexel(uv, zr, kz, zb);
+    float occ = smOcc(p, ci, s, zr, kz, zb);
+    vec3 res = vec3_splat(1.0 - occ);
+#if SM_CAST_TRANS
+    if (occ < 1.0) {
+        vec2 c = clamp(floor((p * 0.5 + 0.5) * s), vec2_splat(0.0), vec2_splat(s - 1.0));
+        res *= smTint((vec2(c.x + ci * s, c.y) + 0.5) / vec2(3.0 * s, s), zr, kz, zb);
+    }
+#endif
+    return res;
 }
 
 //terang bayangan: 1 = kena cahaya, 0 = gelap penuh
