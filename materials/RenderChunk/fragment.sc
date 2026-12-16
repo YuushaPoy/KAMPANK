@@ -834,7 +834,8 @@ void main() {
         if (bAktif > 0.001) {
             float bDy = (40.0) / sqrt(dot(wp.xz, wp.xz) + (40.0) * (40.0));
             float bMask = awanBayang(wp.xz / (40.0), gl_FragCoord.xy) * smoothstep(0.0, 0.12, bDy);
-            _finalColor.rgb = mix(_finalColor.rgb, vec3(0.0, 0.0, 0.12), (0.38) * bMask * bAktif);
+            float awGelap = (0.38) * bMask * bAktif;
+            _finalColor.rgb = mix(_finalColor.rgb, vec3(0.0, 0.0, 0.12), saturate((awGelap - shadow) / max(1.0 - shadow, 0.001)));
         }
     }
 #endif
