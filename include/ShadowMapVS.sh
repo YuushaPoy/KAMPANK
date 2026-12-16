@@ -34,13 +34,16 @@ vec3 smSunDir() {
     return vec3(c * l.x + s * l.z, l.y, -s * l.x + c * l.z);
 }
 
-//posisi di ruang cahaya: xy = bidang peta, z = kedalaman (-1..1), pusat peta dikunci per 4 blok
+//posisi di ruang cahaya: xy = bidang peta, z = kedalaman (-1..1), pusat peta dikunci per texel cascade terjauh
 vec3 smProj(vec3 rel, vec3 cam, vec3 camPusat, vec3 l) {
-    vec3 cc = floor(smRot(camPusat) / 4.0 + 0.5) * 4.0;
-    vec3 q = smRot(rel) + (smRot(cam) - cc);
     vec3 r = smKanan(l);
     float rad = ShadowCull.x * 0.75;
-    return vec3(dot(q, r) / rad, q.z / rad, -dot(q, l) / (ShadowCull.y * 0.75));
+    float tex = rad * (2.0 / (1.5 * ShadowRes.x));
+    vec3 cr = smRot(camPusat);
+    vec2 cc = floor(vec2(dot(cr, r), cr.z) / tex + 0.5) * tex;
+    vec3 q = smRot(rel + (cam - camPusat));
+    vec2 uv = (vec2(dot(q, r), q.z) + vec2(dot(cr, r), cr.z) - cc) / rad;
+    return vec3(uv, -dot(q, l) / (ShadowCull.y * 0.75));
 }
 
 //pass pembuat peta bayangan: posisi clip dari sudut cahaya, cascade 0 dekat, 1 tengah, 2 jauh

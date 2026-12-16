@@ -11,7 +11,7 @@
 #define SM_BIAS_PCF 0.15
 #define SM_NGESER 0.5
 #define SM_ALPHA 0
-#define SM_JARAK 36.0
+#define SM_JARAK 64.0
 #define SM_CAST_ALPHA 1
 #define SM_CAST_TRANS 0
 #define SM_EXPOS 0.75
