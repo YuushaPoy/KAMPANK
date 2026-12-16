@@ -41,6 +41,8 @@ uniform vec4 GameTimeOfDay;
 
 #define SSR_DASAR 0.45
 #define SSR_KUAT 1.4
+#define SSR_OMBAK 1.0
+#define SSR_METAL 0.7
 #define WATER_SPEC_KASAR 0.2
 #define SPEC_PBR_RELIEF 0
 #if SPEC_PBR_RELIEF
@@ -51,12 +53,63 @@ uniform vec4 GameTimeOfDay;
 
 SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
-#if defined(TRANSPARENT) && !defined(SEASONS)
+#if (defined(TRANSPARENT) || defined(OPAQUE)) && !defined(SEASONS)
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
 SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
 #endif
 #if defined(SEASONS)
 SAMPLER2D_AUTOREG(s_SeasonsTexture);
+#endif
+
+#if (defined(TRANSPARENT) || defined(OPAQUE)) && !defined(SEASONS)
+vec3 ssrPantul(vec3 base, vec3 wp, vec3 nd, float kuat)
+{
+    float d = sqrt(dot(wp, wp));
+    if (d < 0.0001 || d > 96.0) {
+        return base;
+    }
+    vec3 rd = wp / d;
+    vec3 dx = dFdx(wp);
+    vec3 dy = dFdy(wp);
+    vec3 cr = (dx.yzx * dy.zxy) - (dx.zxy * dy.yzx);
+    float cl = sqrt(dot(cr, cr));
+    vec3 fn = vec3(0.0, 1.0, 0.0);
+    if (cl >= 1e-08) {
+        vec3 nr = cr / cl;
+        vec3 ab = abs(nr);
+        if (ab.y >= ab.x && ab.y >= ab.z) {
+            fn = vec3(0.0, (nr.y < 0.0) ? -1.0 : 1.0, 0.0);
+        } else if (ab.x >= ab.z) {
+            fn = vec3((nr.x < 0.0) ? -1.0 : 1.0, 0.0, 0.0);
+        } else {
+            fn = vec3(0.0, 0.0, (nr.z < 0.0) ? -1.0 : 1.0);
+        }
+    }
+    float f1 = 1.0 - abs(dot(rd, fn));
+    float f5 = (f1 * f1) * ((f1 * f1) * f1);
+    if (f5 <= 0.05) {
+        return base;
+    }
+    vec3 nn = fn;
+    if (dot(nd, nd) > 0.5) {
+        nn = nd;
+    }
+    vec4 c = mul(u_viewProj, vec4(wp + (rd - (2.0 * (dot(nn, rd) * nn))) * 24.0, 1.0));
+    if (c.w <= 0.0) {
+        return base;
+    }
+    vec2 uv = (c.xy / c.w) * 0.5 + 0.5;
+#if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
+    uv.y = 1.0 - uv.y;
+#endif
+    vec2 m = max(-uv, uv - 1.0);
+    float e = clamp(max(max(m.x, m.y), 0.0) / 0.3, 0.0, 1.0);
+    float a = 1.0 - (e * (e * (3.0 - (2.0 * e))));
+    vec2 suv = clamp(1.0 - abs(1.0 - abs(uv)), 0.002, 0.998);
+    vec3 col = texture2DLod(s_ScreenBuffer, suv, 0.0).xyz;
+    float langit = smoothstep(0.9995, 1.0, texture2DLod(s_SceneDepthBuffer, suv, 0.0).r);
+    return mix(base, col, clamp(max(f5, SSR_DASAR) * SSR_KUAT * kuat, 0.0, 1.0) * a * (1.0 - langit));
+}
 #endif
 
 //metalic
@@ -868,6 +921,9 @@ void main() {
 #if (1)
         _finalColor.rgb += specCol * ggxSunSpec(SPEC_NORMAL, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
+#if !defined(SEASONS)
+        _finalColor.rgb = ssrPantul(_finalColor.rgb, wp, NmR, metalAmt * SSR_METAL);
+#endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
 
@@ -1264,6 +1320,10 @@ void main() {
     #endif
         _finalColor.rgb = mix(sebelumRef, _finalColor.rgb, refAktif);
         }
+
+        if (!udw) {
+            _finalColor.rgb = ssrPantul(_finalColor.rgb, wp, vec3_splat(0.0), 1.0);
+        }
     }
 
     if (banyu) {
@@ -1412,45 +1472,15 @@ void main() {
             _finalColor.rgb = mix(snellTir, langitS, snellWin) + vec3(0.2, 0.45, 0.6) * snellRim * 0.4 * snellDay;
             _finalColor.a = mix(0.95, 1.0, snellWin);
         }
-    }
 
-    float ssrDist = sqrt(dot(wp, wp));
-    if (ssrDist > 0.0001 && ssrDist < 96.0) {
-        vec3 ssrRd = wp / ssrDist;
-        vec3 ssrDx = dFdx(wp);
-        vec3 ssrDy = dFdy(wp);
-        vec3 ssrCr = (ssrDx.yzx * ssrDy.zxy) - (ssrDx.zxy * ssrDy.yzx);
-        float ssrCl = sqrt(dot(ssrCr, ssrCr));
-        vec3 ssrFn = vec3(0.0, 1.0, 0.0);
-        if (ssrCl >= 1e-08) {
-            vec3 ssrNr = ssrCr / ssrCl;
-            vec3 ssrAb = abs(ssrNr);
-            if (ssrAb.y >= ssrAb.x && ssrAb.y >= ssrAb.z) {
-                ssrFn = vec3(0.0, (ssrNr.y < 0.0) ? -1.0 : 1.0, 0.0);
-            } else if (ssrAb.x >= ssrAb.z) {
-                ssrFn = vec3((ssrNr.x < 0.0) ? -1.0 : 1.0, 0.0, 0.0);
-            } else {
-                ssrFn = vec3(0.0, 0.0, (ssrNr.z < 0.0) ? -1.0 : 1.0);
+        if (!udw) {
+            vec3 ssrNd = vec3_splat(0.0);
+            if (N.y > 0.5) {
+                float ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
+                float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
+                ssrNd = normalize(vec3(-ssrWx * SSR_OMBAK, 0.4, -ssrWz * SSR_OMBAK));
             }
-        }
-        float ssrF1 = 1.0 - abs(dot(ssrRd, ssrFn));
-        float ssrF5 = (ssrF1 * ssrF1) * ((ssrF1 * ssrF1) * ssrF1);
-        if (ssrF5 > 0.05) {
-            vec3 ssrNn = ssrFn;
-            vec4 ssrC = mul(u_viewProj, vec4(wp + (ssrRd - (2.0 * (dot(ssrNn, ssrRd) * ssrNn))) * 24.0, 1.0));
-            if (ssrC.w > 0.0) {
-                vec2 ssrUV = (ssrC.xy / ssrC.w) * 0.5 + 0.5;
-#if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
-                ssrUV.y = 1.0 - ssrUV.y;
-#endif
-                vec2 ssrM = max(-ssrUV, ssrUV - 1.0);
-                float ssrE = clamp(max(max(ssrM.x, ssrM.y), 0.0) / 0.3, 0.0, 1.0);
-                float ssrA = 1.0 - (ssrE * (ssrE * (3.0 - (2.0 * ssrE))));
-                vec2 ssrSUV = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
-                vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrSUV, 0.0).xyz;
-                float ssrLangit = smoothstep(0.9995, 1.0, texture2DLod(s_SceneDepthBuffer, ssrSUV, 0.0).r);
-                _finalColor.rgb = mix(_finalColor.rgb, ssrCol, clamp(max(ssrF5, SSR_DASAR) * SSR_KUAT, 0.0, 1.0) * ssrA * (1.0 - ssrLangit));
-            }
+            _finalColor.rgb = ssrPantul(_finalColor.rgb, wp, ssrNd, 1.0);
         }
     }
 
@@ -1488,6 +1518,7 @@ void main() {
     _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(1.1, 1.1, 1.1, 1.0)), Apa * saturate(length(-wp) / 100.0)), (1.0 - hujand));
     _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(0.8, 0.8, 0.8, 1.0)), Apa * saturate(length(-wp) / (20.0))), hujand);
     if (udw) {
+        _finalColor.rgb = ssrPantul(_finalColor.rgb, wp, vec3_splat(0.0), 1.0);
         _finalColor.rgb = mix(_finalColor.rgb, udwFogCol, udwFog(lenWp));
     }
 #endif
