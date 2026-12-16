@@ -44,6 +44,7 @@ uniform vec4 GameTimeOfDay;
 #define SSR_OMBAK 0.3
 #define WATER_SPEC_KASAR 0.2
 #define SPEC_PBR_RELIEF 0
+#define SPEC_DISTORSI 1.5
 #if SPEC_PBR_RELIEF
 #define SPEC_NORMAL Nm
 #else
@@ -865,6 +866,10 @@ void main() {
         if (sheetOn) {
             NmR = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, (1.5)));
         }
+        vec3 NmG = N;
+        if (sheetOn) {
+            NmG = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, SPEC_DISTORSI));
+        }
         float NdotVm = clamp(dot(Nm, V), 0.001, 1.0);
         vec3 fr = fresnel(vec3_splat(0.3), NdotVm) * metalAmt;
         vec3 Rn = reflect(-V, N);
@@ -920,7 +925,7 @@ void main() {
         _finalColor.rgb *= 1.0 - (0.5) * reliefGelap * fr.x;
 
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(SPEC_NORMAL, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(NmG, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1166,6 +1171,10 @@ void main() {
         if (sheetOn) {
             Nm = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, (0.25)));
         }
+        vec3 NmG = N;
+        if (sheetOn) {
+            NmG = normalmapN(N, nmT, nmB, normalmapDecode(sheetNrm, SPEC_DISTORSI));
+        }
         float NdotVm = clamp(dot(Nm, V), 0.001, 1.0);
         vec3 fr = fresnel(vec3_splat(0.3), NdotVm) * metalAmt;
         vec3 Rn = reflect(-V, N);
@@ -1206,7 +1215,7 @@ void main() {
         }
 
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(SPEC_NORMAL, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(NmG, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }

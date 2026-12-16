@@ -3,9 +3,11 @@ $input a_color0, a_position, a_texcoord0
     $input i_data1, i_data2, i_data3
 #endif
 
-$output v_color0, v_texcoord0, v_worldPos
+$output v_color0, v_texcoord0, v_worldPos, fclr, p
 
 #include <bgfx_shader.sh>
+
+uniform vec4 FogColor;
 
 vec3 orbitPutar(vec3 v) {
     float oSin = sin((0.7853982));
@@ -16,6 +18,7 @@ vec3 orbitPutar(vec3 v) {
 
 void main() {
     vec3 lp = a_position;
+    lp.xz *= 1.9;
 #if (1)
     float c = 0.70710678;
     lp.xz = vec2((lp.x - lp.z) * c, (lp.x + lp.z) * c);
@@ -34,5 +37,7 @@ void main() {
     v_color0 = a_color0;
     v_texcoord0 = a_texcoord0;
     v_worldPos = worldPosition;
+    fclr = FogColor;
+    p = a_position;
     gl_Position = mul(u_viewProj, vec4(worldPosition, 1.0));
 }
