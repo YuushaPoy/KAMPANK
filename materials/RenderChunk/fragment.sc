@@ -1452,7 +1452,6 @@ void main() {
                 _finalColor.rgb = mix(_finalColor.rgb, ssrCol, clamp(max(ssrF5, SSR_DASAR) * SSR_KUAT, 0.0, 1.0) * ssrA * (1.0 - ssrLangit));
             }
         }
-        _finalColor.a = mix(_finalColor.a, 1.0, ssrF5);
     }
 
     {
