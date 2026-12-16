@@ -38,6 +38,6 @@ void main() {
     v_texcoord0 = a_texcoord0;
     v_worldPos = worldPosition;
     fclr = FogColor;
-    p = a_position;
+    p = vec3(a_position.xz / max(max(abs(a_position.x), abs(a_position.z)), 0.0001), 0.0).xzy;
     gl_Position = mul(u_viewProj, vec4(worldPosition, 1.0));
 }
