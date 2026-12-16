@@ -22,8 +22,7 @@ vec3 smSunDir0() {
     float a = 6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0);
     float c = cos(a);
     vec3 s = vec3(-sin(a), c, 0.0);
-    vec3 sun = (c > 0.0) ? s : -s;
-    return mix(sun, SM_END_ARAH, smAkhir());
+    return (c > 0.0) ? s : -s;
 }
 
 //arah cahaya di dunia (ikut orbit matahari yang diputar)
@@ -48,6 +47,9 @@ vec3 smProj(vec3 rel, vec3 cam, vec3 camPusat, vec3 l) {
 
 //pass pembuat peta bayangan: posisi clip dari sudut cahaya, cascade 0 dekat, 1 tengah, 2 jauh
 vec4 smClip(vec3 rel, float cascade) {
+    if (smAkhir() > 0.5) {
+        return vec4(2.0, 2.0, 2.0, 1.0);
+    }
     vec3 s = smProj(rel, CameraPosition.xyz, CameraPosition.xyz, smSunDir0());
     vec2 xy = s.xy * (1.5 * smSkala(cascade)) + smFase(cascade);
 #if BGFX_SHADER_LANGUAGE_GLSL
@@ -64,9 +66,9 @@ vec4 smCoord(vec3 rel) {
     float f = clamp((l.y - 0.1) / 0.25, 0.0, 1.0);
     f = f * f * (3.0 - 2.0 * f);
 #if !SM_MALAM
-    f *= max(step(0.0, cos(6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0))), smAkhir());
+    f *= step(0.0, cos(6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0)));
 #endif
-    return vec4(s * 0.5 + 0.5, f);
+    return vec4(s * 0.5 + 0.5, f * (1.0 - smAkhir()));
 }
 
 #endif
