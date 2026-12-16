@@ -67,6 +67,7 @@ vec3 ssrPantul(vec3 base, vec3 wp, vec3 nd, float kuat)
     if (d < 0.0001 || d > 96.0) {
         return base;
     }
+    float jarak = 1.0 - smoothstep(64.0, 96.0, d);
     vec3 rd = wp / d;
     vec3 dx = dFdx(wp);
     vec3 dy = dFdy(wp);
@@ -86,9 +87,10 @@ vec3 ssrPantul(vec3 base, vec3 wp, vec3 nd, float kuat)
     }
     float f1 = 1.0 - abs(dot(rd, fn));
     float f5 = (f1 * f1) * ((f1 * f1) * f1);
-    if (f5 <= 0.05) {
+    if (f5 <= 0.02) {
         return base;
     }
+    float miring = smoothstep(0.02, 0.25, f5);
     vec3 nn = fn;
     if (dot(nd, nd) > 0.5) {
         nn = nd;
@@ -107,7 +109,7 @@ vec3 ssrPantul(vec3 base, vec3 wp, vec3 nd, float kuat)
     vec2 suv = clamp(1.0 - abs(1.0 - abs(uv)), 0.002, 0.998);
     vec3 col = texture2DLod(s_ScreenBuffer, suv, 0.0).xyz;
     float langit = smoothstep(0.9995, 1.0, texture2DLod(s_SceneDepthBuffer, suv, 0.0).r);
-    return mix(base, col, clamp(max(f5, SSR_DASAR) * SSR_KUAT * kuat, 0.0, 1.0) * a * (1.0 - langit));
+    return mix(base, col, clamp(max(f5, SSR_DASAR) * SSR_KUAT * kuat, 0.0, 1.0) * a * (1.0 - langit) * miring * jarak);
 }
 #endif
 
