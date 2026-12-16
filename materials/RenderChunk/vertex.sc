@@ -12,7 +12,6 @@ $output v_clipPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV
 uniform vec4 RenderChunkFogAlpha;
 uniform vec4 FogAndDistanceControl;
 uniform vec4 ViewPositionAndTime;
-uniform vec4 FogColor;
 uniform vec4 MeshContext;
 
 #if (1) && (defined(ALPHA_TEST) || defined(DEPTH_ONLY_ALPHA_TEST)) && !defined(SEASONS)

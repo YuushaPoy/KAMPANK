@@ -6,13 +6,24 @@
 uniform vec4 CameraPosition;
 uniform vec4 LastCameraPosition;
 uniform vec4 GameTimeOfDay;
+uniform vec4 FogColor;
+
+//1 kalau di The End
+float smAkhir() {
+    vec4 f = FogColor;
+    float ungu = smoothstep(0.0, 0.012, min(f.r, f.b) - f.g);
+    float gelap = 1.0 - smoothstep(0.05, 0.14, max(f.r, max(f.g, f.b)));
+    float h = ungu * gelap * smoothstep(0.25, 0.45, f.g / max(min(f.r, f.b), 0.001));
+    return step(0.01, h);
+}
 
 //arah cahaya sebelum diputar
 vec3 smSunDir0() {
     float a = 6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0);
     float c = cos(a);
     vec3 s = vec3(-sin(a), c, 0.0);
-    return (c > 0.0) ? s : -s;
+    vec3 sun = (c > 0.0) ? s : -s;
+    return mix(sun, SM_END_ARAH, smAkhir());
 }
 
 //arah cahaya di dunia (ikut orbit matahari yang diputar)
@@ -50,7 +61,7 @@ vec4 smCoord(vec3 rel) {
     float f = clamp((l.y - 0.1) / 0.25, 0.0, 1.0);
     f = f * f * (3.0 - 2.0 * f);
 #if !SM_MALAM
-    f *= step(0.0, cos(6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0)));
+    f *= max(step(0.0, cos(6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0))), smAkhir());
 #endif
     return vec4(s * 0.5 + 0.5, f);
 }

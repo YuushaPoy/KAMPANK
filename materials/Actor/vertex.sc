@@ -13,7 +13,6 @@ $output v_clipPosition, v_color0, v_fog, v_light, v_texcoord0, v_worldPos, v_sha
 
 uniform vec4 OverlayColor;
 uniform vec4 TileLightColor;
-uniform vec4 FogColor;
 uniform vec4 FogControl;
 uniform vec4 UVAnimation;
 uniform mat4 Bones[8];

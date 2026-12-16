@@ -812,7 +812,7 @@ void main() {
     if (dot(smN, wp) > 0.0) {
         smN = -smN;
     }
-    float smSky = saturate(uv1.y * 1.2);
+    float smSky = mix(saturate(uv1.y * 1.2), 1.0, isakhir);
     shadow = 0.0;
     if (smSky > 0.0 && v_shadow.w > 0.0 && dot(wp, wp) < SM_JARAK * SM_JARAK) {
         shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky * (1.0 - saturate((sqrt(dot(wp, wp)) - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
@@ -822,7 +822,7 @@ void main() {
     shadow *= nolight;
     shadow *= (1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand)*(1.0-hujand);
 #if !SM_MALAM
-    shadow *= (1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd);
+    shadow *= mix((1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd)*(1.0-malamd), 1.0, isakhir);
 #endif
     shadow = mix(0.0, 0.65, shadow);
     _finalColor.rgb = mix(_finalColor.rgb, vec3(0.0, 0.0, 0.12), shadow);
