@@ -39,6 +39,8 @@ uniform vec4 DitherParams2[3];
 uniform vec4 ViewPositionAndTime;
 uniform vec4 GameTimeOfDay;
 
+#define SSR_DASAR 0.45
+#define SSR_KUAT 1.4
 #define WATER_SPEC_KASAR 0.2
 #define SPEC_PBR_RELIEF 0
 #if SPEC_PBR_RELIEF
@@ -1447,7 +1449,7 @@ void main() {
                 vec2 ssrSUV = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
                 vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrSUV, 0.0).xyz;
                 float ssrLangit = smoothstep(0.9995, 1.0, texture2DLod(s_SceneDepthBuffer, ssrSUV, 0.0).r);
-                _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrA * (1.0 - ssrLangit));
+                _finalColor.rgb = mix(_finalColor.rgb, ssrCol, clamp(max(ssrF5, SSR_DASAR) * SSR_KUAT, 0.0, 1.0) * ssrA * (1.0 - ssrLangit));
             }
         }
         _finalColor.a = mix(_finalColor.a, 1.0, ssrF5);
