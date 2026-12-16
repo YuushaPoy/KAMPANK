@@ -51,6 +51,7 @@ SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
 #if defined(TRANSPARENT) && !defined(SEASONS)
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
+SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
 #endif
 #if defined(SEASONS)
 SAMPLER2D_AUTOREG(s_SeasonsTexture);
@@ -1443,8 +1444,10 @@ void main() {
                 vec2 ssrM = max(-ssrUV, ssrUV - 1.0);
                 float ssrE = clamp(max(max(ssrM.x, ssrM.y), 0.0) / 0.3, 0.0, 1.0);
                 float ssrA = 1.0 - (ssrE * (ssrE * (3.0 - (2.0 * ssrE))));
-                vec3 ssrCol = texture2DLod(s_ScreenBuffer, clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998), 0.0).xyz;
-                _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrA);
+                vec2 ssrSUV = clamp(1.0 - abs(1.0 - abs(ssrUV)), 0.002, 0.998);
+                vec3 ssrCol = texture2DLod(s_ScreenBuffer, ssrSUV, 0.0).xyz;
+                float ssrLangit = smoothstep(0.9995, 1.0, texture2DLod(s_SceneDepthBuffer, ssrSUV, 0.0).r);
+                _finalColor.rgb = mix(_finalColor.rgb, ssrCol, max(ssrF5, 0.22) * ssrA * (1.0 - ssrLangit));
             }
         }
         _finalColor.a = mix(_finalColor.a, 1.0, ssrF5);
