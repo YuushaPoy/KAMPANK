@@ -15,33 +15,12 @@ vec3 smSunDir0() {
     return (c > 0.0) ? s : -s;
 }
 
-//putar posisi ke ruang cahaya asli
-vec3 smRot(vec3 v) {
-    float c = cos(SM_PUTAR);
-    float s = sin(SM_PUTAR);
-    return vec3(c * v.x - s * v.z, v.y, s * v.x + c * v.z);
-}
-
 //arah cahaya di dunia (ikut orbit matahari yang diputar)
 vec3 smSunDir() {
     vec3 l = smSunDir0();
     float c = cos(SM_PUTAR);
     float s = sin(SM_PUTAR);
     return vec3(c * l.x + s * l.z, l.y, -s * l.x + c * l.z);
-}
-
-//sumbu kanan bidang peta, tegak lurus arah cahaya
-vec3 smKanan(vec3 l) {
-    vec3 r = vec3(1.0, 0.0, 0.0);
-    if (abs(l.y) >= 0.6 * abs(l.x)) {
-        r = vec3(1.0, -l.x / l.y, 0.0);
-    } else {
-        r = vec3(-l.y / l.x, 1.0, 0.0);
-    }
-    if (r.y * l.x - r.x * l.y < 0.0) {
-        r = -r;
-    }
-    return r;
 }
 
 //posisi di ruang cahaya: xy = bidang peta, z = kedalaman (-1..1), pusat peta dikunci per 4 blok

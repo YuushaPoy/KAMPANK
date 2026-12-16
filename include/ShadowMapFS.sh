@@ -69,18 +69,16 @@ float smOcc(vec2 p, float tile, float s, float zr, float kz, float zb) {
 }
 
 //ambil satu cascade: p0 = posisi peta, ci = cascade, g = kemiringan permukaan
-vec3 smSample(float zr, vec2 p0, float ci, float g) {
+vec3 smSample(float zr0, vec2 p00, vec3 dn, float ci, float g) {
     float sc = smSkala(ci);
     float s = ShadowRes.x;
     float rad = ShadowCull.x * 0.5 / sc;
     float tx = 2.0 * rad / s;
     float kz = 2.0 * (ShadowCull.y * 0.75);
-#if SM_PCF
     float zb = 0.012 + tx * g * SM_BIAS_PCF;
-#else
-    float zb = 0.012 + tx * g * 0.5;
-#endif
-    vec2 p = p0 * sc + smFase(ci);
+    float off = tx * SM_NGESER;
+    float zr = zr0 + dn.z * 0.5 * off;
+    vec2 p = (p00 + dn.xy * (1.5 * off)) * sc + smFase(ci);
     float occ = smOcc(p, ci, s, zr, kz, zb);
     vec3 res = vec3_splat(1.0 - occ);
 #if SM_CAST_TRANS
@@ -112,18 +110,22 @@ vec3 smLit(vec4 sh, vec3 n, vec3 l, vec2 fc) {
         return vec3_splat(k);
     }
     highp float g = clamp(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.1), 0.0, 2.5);
+    vec3 nr = smRot(n);
+    vec3 lr = smRot(l);
+    vec3 rt = smKanan(lr);
+    vec3 dn = vec3(dot(nr, rt) / (ShadowCull.x * 0.75), nr.z / (ShadowCull.x * 0.75), -dot(nr, lr) / (ShadowCull.y * 0.75));
     float ci = 2.0;
     if (m * 4.0 < 0.96) {
         ci = 0.0;
     } else if (m * 2.0 < 0.96) {
         ci = 1.0;
     }
-    vec3 vis = smSample(sh.z, p0, ci, g);
+    vec3 vis = smSample(sh.z, p0, dn, ci, g);
     if (ci < 1.5) {
         float sc = smSkala(ci);
         float bl = smoothstep(0.78, 0.96, m * sc);
         if (bl > 0.0) {
-            vis = mix(vis, smSample(sh.z, p0, ci + 1.0, g), bl);
+            vis = mix(vis, smSample(sh.z, p0, dn, ci + 1.0, g), bl);
         }
     }
     float edge = 1.0 - smoothstep(0.80, 0.98, m);
