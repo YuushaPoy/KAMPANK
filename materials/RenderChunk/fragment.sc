@@ -42,8 +42,6 @@ uniform vec4 GameTimeOfDay;
 #define SSR_DASAR 0.45
 #define SSR_KUAT 1.4
 #define SSR_OMBAK 0.3
-#define SSR_METAL 0.7
-#define SSR_OPAQUE 0
 #define WATER_SPEC_KASAR 0.2
 #define SPEC_PBR_RELIEF 0
 #if SPEC_PBR_RELIEF
@@ -54,7 +52,7 @@ uniform vec4 GameTimeOfDay;
 
 SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
-#if (defined(TRANSPARENT) || (SSR_OPAQUE && defined(OPAQUE))) && !defined(SEASONS)
+#if defined(TRANSPARENT) && !defined(SEASONS)
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
 SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
 #endif
@@ -62,7 +60,7 @@ SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
 SAMPLER2D_AUTOREG(s_SeasonsTexture);
 #endif
 
-#if (defined(TRANSPARENT) || (SSR_OPAQUE && defined(OPAQUE))) && !defined(SEASONS)
+#if defined(TRANSPARENT) && !defined(SEASONS)
 vec3 ssrPantul(vec3 base, vec3 wp, vec3 nd, float kuat)
 {
     float d = sqrt(dot(wp, wp));
@@ -921,9 +919,6 @@ void main() {
 
 #if (1)
         _finalColor.rgb += specCol * ggxSunSpec(SPEC_NORMAL, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
-#endif
-#if SSR_OPAQUE && !defined(SEASONS)
-        _finalColor.rgb = ssrPantul(_finalColor.rgb, wp, NmR, metalAmt * SSR_METAL);
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
