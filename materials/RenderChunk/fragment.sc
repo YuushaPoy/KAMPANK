@@ -55,6 +55,9 @@ uniform vec4 GameTimeOfDay;
 #define KACA_TEKSTUR 0.12
 #define KACA_SUDUT 0.015
 #define KACA_MAKS 0.02
+#define PORTAL_NETHER 1
+#define PORTAL_KUAT 0.018
+#define PORTAL_TEMBUS 1.5
 #define AIR_CAUSTIC_NEAR 14.0
 #define AIR_CAUSTIC_FAR 36.0
 #define AIR_CAUSTIC_DALAM_A 1.5
@@ -649,6 +652,7 @@ void main() {
 #endif
 
     vec4 diffuse = texture2D(s_MatTexture, uvS);
+    bool portalNeth = (diffuse.b > 0.3) && (diffuse.r > diffuse.g * 1.25) && (diffuse.b > diffuse.g * 1.6) && (diffuse.b >= diffuse.r);
 
 #if defined(ALPHA_TEST)
     bool ditherDiscard = false;
@@ -1688,10 +1692,23 @@ void main() {
         vec2 kcNv = mul(u_view, vec4(N, 0.0)).xy;
         if (!banyu && !udw && _finalColor.a < 0.98) {
             vec2 kcOff = kcGrad * KACA_TEKSTUR + kcNv * ((1.0 - saturate(NdotV)) * KACA_SUDUT);
+#if PORTAL_NETHER
+            if (portalNeth) {
+                float kcT = ViewPositionAndTime.w;
+                vec2 kcSw = vec2(sin(p.y * 5.0 + p.x * 3.0 + p.z * 3.0 + kcT * 1.4), cos(p.y * 4.0 - p.x * 2.0 + p.z * 2.0 - kcT * 1.1));
+                kcOff += kcSw * PORTAL_KUAT;
+            }
+#endif
             float kcLen = sqrt(dot(kcOff, kcOff));
             kcOff *= min(1.0, KACA_MAKS / max(kcLen, 0.000001)) / (1.0 + lenWp * 0.05);
             vec3 kcD = kacaSelisih(wp, kcOff);
-            _finalColor.rgb += kcD * ((1.0 - _finalColor.a) / max(_finalColor.a, 0.25));
+            float kcW = (1.0 - _finalColor.a) / max(_finalColor.a, 0.25);
+#if PORTAL_NETHER
+            if (portalNeth) {
+                kcW = max(kcW, PORTAL_TEMBUS);
+            }
+#endif
+            _finalColor.rgb += kcD * kcW;
         }
     }
 #endif
