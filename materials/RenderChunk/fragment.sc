@@ -43,6 +43,11 @@ uniform vec4 GameTimeOfDay;
 #define SSR_KUAT 1.4
 #define SSR_OMBAK 0.3
 #define WATER_SPEC_KASAR 0.2
+#define AIR_TEMBUS 1
+#define AIR_REFRAKSI 0.02
+#define AIR_SERAP vec3(0.30, 0.09, 0.04)
+#define AIR_KERUH 0.10
+#define AIR_BUIH 0.5
 #define SPEC_PBR_RELIEF 0
 #define SPEC_DISTORSI 1.5
 #if SPEC_PBR_RELIEF
@@ -55,7 +60,7 @@ SAMPLER2D_AUTOREG(s_MatTexture);
 SAMPLER2D_AUTOREG(s_LightMapTexture);
 #if defined(TRANSPARENT) && !defined(SEASONS)
 SAMPLER2D_AUTOREG(s_ScreenBuffer);
-SAMPLER2D_AUTOREG(s_SceneDepthBuffer);
+SAMPLER2D_HIGHP_AUTOREG(s_SceneDepthBuffer, 0);
 #endif
 #if defined(SEASONS)
 SAMPLER2D_AUTOREG(s_SeasonsTexture);
@@ -111,6 +116,53 @@ vec3 ssrPantul(vec3 base, vec3 wp, vec3 nd, float kuat)
     vec3 col = texture2DLod(s_ScreenBuffer, suv, 0.0).xyz;
     float langit = smoothstep(0.9995, 1.0, texture2DLod(s_SceneDepthBuffer, suv, 0.0).r);
     return mix(base, col, clamp(max(f5, SSR_DASAR) * SSR_KUAT * kuat, 0.0, 1.0) * a * (1.0 - langit) * miring * jarak);
+}
+
+//kedalaman air
+highp float airDz(highp vec4 c)
+{
+    highp float z = c.z / c.w;
+#if (BGFX_SHADER_LANGUAGE_GLSL ? 1 : 0)
+    z = z * 0.5 + 0.5;
+#endif
+    return z;
+}
+
+highp vec2 airUv(highp vec4 c)
+{
+    highp vec2 u = (c.xy / c.w) * 0.5 + 0.5;
+#if (BGFX_SHADER_LANGUAGE_GLSL ? 0 : 1)
+    u.y = 1.0 - u.y;
+#endif
+    return u;
+}
+
+vec4 airTembus(vec3 wp, vec2 gradOmbak, float refr)
+{
+    highp vec4 c1 = mul(u_viewProj, vec4(wp, 1.0));
+    highp vec4 c2 = mul(u_viewProj, vec4(wp * 2.0, 1.0));
+    highp float w1 = max(c1.w, 0.0001);
+    highp float d1 = airDz(c1);
+    highp float d2 = airDz(c2);
+    highp float b = (d1 - d2) * 2.0 * w1;
+    highp float a = d1 - b / w1;
+    highp vec2 uv0 = clamp(airUv(c1), 0.002, 0.998);
+    float lenW = sqrt(dot(wp, wp));
+    highp vec2 uvF = clamp(uv0 + gradOmbak * (refr / (1.0 + lenW * 0.05)), 0.002, 0.998);
+    highp float dF = texture2DLod(s_SceneDepthBuffer, uvF, 0.0).r;
+    highp float den = min(dF - a, -0.0000001);
+    highp float wF = b / den;
+    if (wF < w1) {
+        uvF = uv0;
+        dF = texture2DLod(s_SceneDepthBuffer, uvF, 0.0).r;
+        den = min(dF - a, -0.0000001);
+        wF = b / den;
+    }
+    float t = clamp((wF - w1) * lenW / w1, 0.0, 64.0);
+    if (dF > 0.9995) {
+        t = 64.0;
+    }
+    return vec4(texture2DLod(s_ScreenBuffer, uvF, 0.0).rgb, t);
 }
 #endif
 
@@ -1369,6 +1421,7 @@ void main() {
         _finalColor.rgb += (wave - 0.42) * 0.5 * (0.25) * vec3(0.45, 0.7, 1.0) * siangd * (1.0 - hujand);
 
         _finalColor.rgb = mix(_finalColor.rgb, (vec3(0.38, 0.40, 0.43)), goa * (1.0));
+        vec3 airBadan = _finalColor.rgb;
 
         float shadowAir = smoothstep(1.0, 0.95, uv1.y);
         shadowAir *= (1.0 - uv1.x);
@@ -1487,11 +1540,24 @@ void main() {
 
         if (!udw) {
             vec3 ssrNd = vec3_splat(0.0);
+            float ssrWx = 0.0;
+            float ssrWz = 0.0;
             if (N.y > 0.5) {
-                float ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
-                float ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
+                ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
+                ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
                 ssrNd = normalize(vec3(-ssrWx * SSR_OMBAK, 0.4, -ssrWz * SSR_OMBAK));
             }
+#if AIR_TEMBUS
+            vec4 airTb = airTembus(wp, vec2(ssrWx, ssrWz), AIR_REFRAKSI);
+            float airT = airTb.a;
+            vec3 airBawah = airTb.rgb * exp(-airT * AIR_SERAP);
+            float airKeruh = 1.0 - exp(-airT * AIR_KERUH);
+            vec3 airPantulan = (_finalColor.rgb - airBadan) * saturate(_finalColor.a);
+            vec3 airHasil = mix(airBawah, airBadan, airKeruh) + airPantulan;
+            float airBuih = (N.y > 0.5) ? (1.0 - smoothstep(0.0, 0.6 + 0.4 * saturate(wave), airT)) * AIR_BUIH * mix(0.35, 1.0, siangd) * (1.0 - hujand * 0.5) : 0.0;
+            _finalColor.rgb = mix(airHasil, vec3(0.92, 0.97, 1.0), saturate(airBuih));
+            _finalColor.a = 1.0;
+#endif
             _finalColor.rgb = ssrPantul(_finalColor.rgb, wp, ssrNd, 1.0);
         }
     }
