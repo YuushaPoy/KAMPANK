@@ -48,7 +48,8 @@ uniform vec4 GameTimeOfDay;
 #define AIR_SERAP vec3(0.30, 0.09, 0.04)
 #define AIR_KERUH 0.10
 #define AIR_BUIH 0.5
-#define AIR_CAUSTIC 1.4
+#define AIR_CAUSTIC_GELAP 0.5
+#define AIR_CAUSTIC_TERANG 0.3
 #define AIR_CAUSTIC_DINDING 0.75
 #define KACA_REFRAKSI 1
 #define KACA_TEKSTUR 0.12
@@ -149,12 +150,12 @@ highp vec2 airUv(highp vec4 c)
 
 float causticRay(vec3 pp, vec3 nn);
 
-float airCaustic(vec3 wp, vec3 pl, vec3 dwx, vec3 dwy)
+vec2 airCaustic(vec3 wp, vec3 pl, vec3 dwx, vec3 dwy)
 {
     float lenW = sqrt(dot(wp, wp));
     float jarak = 1.0 - smoothstep(AIR_CAUSTIC_NEAR, AIR_CAUSTIC_FAR, lenW);
     if (jarak < 0.001) {
-        return 0.0;
+        return vec2_splat(0.0);
     }
     highp vec4 c1 = mul(u_viewProj, vec4(wp, 1.0));
     highp vec4 cx = mul(u_viewProj, vec4(wp + dwx, 1.0));
@@ -169,7 +170,7 @@ float airCaustic(vec3 wp, vec3 pl, vec3 dwx, vec3 dwy)
     highp vec2 uvY = clamp(airUv(cy), 0.002, 0.998);
     highp float d0 = texture2DLod(s_SceneDepthBuffer, uv0, 0.0).r;
     if (d0 > 0.9995) {
-        return 0.0;
+        return vec2_splat(0.0);
     }
     highp float dX = texture2DLod(s_SceneDepthBuffer, uvX, 0.0).r;
     highp float dY = texture2DLod(s_SceneDepthBuffer, uvY, 0.0).r;
@@ -189,9 +190,9 @@ float airCaustic(vec3 wp, vec3 pl, vec3 dwx, vec3 dwy)
     float dalam = 1.0 - smoothstep(AIR_CAUSTIC_DALAM_A, AIR_CAUSTIC_DALAM_B, dv);
     float k = dalam * jarak * mix(AIR_CAUSTIC_DINDING, 1.0, smoothstep(0.3, 0.8, n.y));
     if (k < 0.001 || dv < 0.02) {
-        return 0.0;
+        return vec2_splat(0.0);
     }
-    return causticRay(pl + (s0 - wp), n) * k;
+    return vec2(causticRay(pl + (s0 - wp), n), k);
 }
 
 vec3 kacaSelisih(vec3 wp, vec2 off)
@@ -1626,14 +1627,16 @@ void main() {
 #if AIR_TEMBUS
             vec4 airTb = airTembus(wp, vec2(ssrWx, ssrWz), AIR_REFRAKSI);
             float airT = airTb.a;
-            float airCs = 0.0;
+            float airFak = 1.0;
             float airCsK = siangd * (1.0 - hujand) * (1.0 - goa);
             vec3 airDX = dFdx(wp) * 2.0;
             vec3 airDY = dFdy(wp) * 2.0;
             if (N.y > 0.5 && airCsK > 0.01) {
-                airCs = airCaustic(wp, p, airDX, airDY) * AIR_CAUSTIC * airCsK;
+                vec2 airCv = airCaustic(wp, p, airDX, airDY);
+                float airCf = airCv.y * airCsK;
+                airFak = 1.0 - airCf * AIR_CAUSTIC_GELAP * (1.0 - airCv.x) + airCf * AIR_CAUSTIC_TERANG * airCv.x;
             }
-            vec3 airBawah = airTb.rgb * (1.0 + airCs) * exp(-airT * AIR_SERAP);
+            vec3 airBawah = airTb.rgb * airFak * exp(-airT * AIR_SERAP);
             float airKeruh = 1.0 - exp(-airT * AIR_KERUH);
             vec3 airPantulan = (_finalColor.rgb - airBadan) * saturate(_finalColor.a);
             vec3 airHasil = mix(airBawah, airBadan, airKeruh) + airPantulan;
