@@ -44,7 +44,7 @@ uniform vec4 GameTimeOfDay;
 #define SSR_OMBAK 0.3
 #define WATER_SPEC_KASAR 0.2
 #define AIR_TEMBUS 1
-#define AIR_REFRAKSI 0.6
+#define AIR_REFRAKSI 0.25
 #define AIR_SERAP vec3(0.30, 0.09, 0.04)
 #define AIR_KERUH 0.10
 #define AIR_BUIH 0.5
