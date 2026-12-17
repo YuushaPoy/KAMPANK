@@ -44,7 +44,7 @@ uniform vec4 GameTimeOfDay;
 #define SSR_OMBAK 0.3
 #define WATER_SPEC_KASAR 0.2
 #define AIR_TEMBUS 1
-#define AIR_REFRAKSI 0.02
+#define AIR_REFRAKSI 0.6
 #define AIR_SERAP vec3(0.30, 0.09, 0.04)
 #define AIR_KERUH 0.10
 #define AIR_BUIH 0.5
@@ -1616,9 +1616,11 @@ void main() {
             vec3 ssrNd = vec3_splat(0.0);
             float ssrWx = 0.0;
             float ssrWz = 0.0;
+            vec2 ssrPw = (N.y > 0.5) ? p.xz : vec2(p.x + p.z, p.y);
+            float ssrW0 = ombakAir(ssrPw, tm) * 0.85;
+            ssrWx = ombakAir(ssrPw + vec2(0.06, 0.0), tm) * 0.85 - ssrW0;
+            ssrWz = ombakAir(ssrPw + vec2(0.0, 0.06), tm) * 0.85 - ssrW0;
             if (N.y > 0.5) {
-                ssrWx = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
-                ssrWz = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
                 ssrNd = normalize(vec3(-ssrWx * SSR_OMBAK, 0.4, -ssrWz * SSR_OMBAK));
             }
 #if AIR_TEMBUS
