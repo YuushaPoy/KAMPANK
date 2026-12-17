@@ -49,6 +49,10 @@ uniform vec4 GameTimeOfDay;
 #define AIR_KERUH 0.10
 #define AIR_BUIH 0.5
 #define AIR_CAUSTIC 1.4
+#define AIR_CAUSTIC_NEAR 14.0
+#define AIR_CAUSTIC_FAR 36.0
+#define AIR_CAUSTIC_DALAM_A 1.5
+#define AIR_CAUSTIC_DALAM_B 6.0
 #define SPEC_PBR_RELIEF 0
 #define SPEC_DISTORSI 1.5
 #if SPEC_PBR_RELIEF
@@ -138,18 +142,51 @@ highp vec2 airUv(highp vec4 c)
     return u;
 }
 
-float airTebal(vec3 wp)
+float causticRay(vec3 pp, vec3 nn);
+
+float airCaustic(vec3 wp, vec3 dwx, vec3 dwy)
 {
+    float lenW = sqrt(dot(wp, wp));
+    float jarak = 1.0 - smoothstep(AIR_CAUSTIC_NEAR, AIR_CAUSTIC_FAR, lenW);
+    if (jarak < 0.001) {
+        return 0.0;
+    }
     highp vec4 c1 = mul(u_viewProj, vec4(wp, 1.0));
+    highp vec4 cx = mul(u_viewProj, vec4(wp + dwx, 1.0));
+    highp vec4 cy = mul(u_viewProj, vec4(wp + dwy, 1.0));
     highp vec4 c2 = mul(u_viewProj, vec4(wp * 2.0, 1.0));
     highp float w1 = max(c1.w, 0.0001);
     highp float d1 = airDz(c1);
     highp float b = (d1 - airDz(c2)) * 2.0 * w1;
     highp float a = d1 - b / w1;
-    highp float dF = texture2DLod(s_SceneDepthBuffer, clamp(airUv(c1), 0.002, 0.998), 0.0).r;
-    highp float wF = b / min(dF - a, -0.0000001);
-    float t = clamp((wF - w1) * sqrt(dot(wp, wp)) / w1, 0.0, 64.0);
-    return (dF > 0.9995) ? 64.0 : t;
+    highp vec2 uv0 = clamp(airUv(c1), 0.002, 0.998);
+    highp vec2 uvX = clamp(airUv(cx), 0.002, 0.998);
+    highp vec2 uvY = clamp(airUv(cy), 0.002, 0.998);
+    highp float d0 = texture2DLod(s_SceneDepthBuffer, uv0, 0.0).r;
+    if (d0 > 0.9995) {
+        return 0.0;
+    }
+    highp float dX = texture2DLod(s_SceneDepthBuffer, uvX, 0.0).r;
+    highp float dY = texture2DLod(s_SceneDepthBuffer, uvY, 0.0).r;
+    highp float w0 = b / min(d0 - a, -0.0000001);
+    highp float wX = b / min(dX - a, -0.0000001);
+    highp float wY = b / min(dY - a, -0.0000001);
+    highp vec3 s0 = wp * (w0 / w1);
+    highp vec3 sX = (wp + dwx) * (wX / max(cx.w, 0.0001));
+    highp vec3 sY = (wp + dwy) * (wY / max(cy.w, 0.0001));
+    highp vec3 nn = cross(sX - s0, sY - s0);
+    float nl = sqrt(dot(nn, nn));
+    vec3 n = (nl > 0.000001) ? nn / nl : vec3(0.0, 1.0, 0.0);
+    if (n.y < 0.0) {
+        n = -n;
+    }
+    float dv = max(w0 - w1, 0.0) / w1 * abs(wp.y);
+    float dalam = 1.0 - smoothstep(AIR_CAUSTIC_DALAM_A, AIR_CAUSTIC_DALAM_B, dv);
+    float k = dalam * jarak * smoothstep(0.6, 0.9, n.y);
+    if (k < 0.001 || dv < 0.02) {
+        return 0.0;
+    }
+    return causticRay(ViewPositionAndTime.xyz + s0, n) * k;
 }
 
 vec4 airTembus(vec3 wp, vec2 gradOmbak, float refr)
@@ -1567,11 +1604,10 @@ void main() {
             float airT = airTb.a;
             float airCs = 0.0;
             float airCsK = siangd * (1.0 - hujand) * (1.0 - goa);
+            vec3 airDX = dFdx(wp) * 2.0;
+            vec3 airDY = dFdy(wp) * 2.0;
             if (N.y > 0.5 && airCsK > 0.01) {
-                float airT0 = airTebal(wp);
-                if (airT0 > 0.05 && airT0 < 63.5) {
-                    airCs = causticRay(p + wp * (airT0 / max(lenWp, 0.001)), vec3(0.0, 1.0, 0.0)) * AIR_CAUSTIC * (1.0 - smoothstep(3.0, 16.0, airT0)) * airCsK;
-                }
+                airCs = airCaustic(wp, airDX, airDY) * AIR_CAUSTIC * airCsK;
             }
             vec3 airBawah = airTb.rgb * (1.0 + airCs) * exp(-airT * AIR_SERAP);
             float airKeruh = 1.0 - exp(-airT * AIR_KERUH);
