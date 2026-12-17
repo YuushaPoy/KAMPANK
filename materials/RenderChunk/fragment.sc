@@ -49,6 +49,7 @@ uniform vec4 GameTimeOfDay;
 #define AIR_KERUH 0.10
 #define AIR_BUIH 0.5
 #define AIR_CAUSTIC 1.4
+#define AIR_CAUSTIC_DINDING 0.75
 #define AIR_CAUSTIC_NEAR 14.0
 #define AIR_CAUSTIC_FAR 36.0
 #define AIR_CAUSTIC_DALAM_A 1.5
@@ -182,7 +183,7 @@ float airCaustic(vec3 wp, vec3 pl, vec3 dwx, vec3 dwy)
     }
     float dv = max(w0 - w1, 0.0) / w1 * abs(wp.y);
     float dalam = 1.0 - smoothstep(AIR_CAUSTIC_DALAM_A, AIR_CAUSTIC_DALAM_B, dv);
-    float k = dalam * jarak * smoothstep(0.6, 0.9, n.y);
+    float k = dalam * jarak * mix(AIR_CAUSTIC_DINDING, 1.0, smoothstep(0.3, 0.8, n.y));
     if (k < 0.001 || dv < 0.02) {
         return 0.0;
     }
