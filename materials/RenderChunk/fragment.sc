@@ -144,7 +144,7 @@ highp vec2 airUv(highp vec4 c)
 
 float causticRay(vec3 pp, vec3 nn);
 
-float airCaustic(vec3 wp, vec3 dwx, vec3 dwy)
+float airCaustic(vec3 wp, vec3 pl, vec3 dwx, vec3 dwy)
 {
     float lenW = sqrt(dot(wp, wp));
     float jarak = 1.0 - smoothstep(AIR_CAUSTIC_NEAR, AIR_CAUSTIC_FAR, lenW);
@@ -186,7 +186,7 @@ float airCaustic(vec3 wp, vec3 dwx, vec3 dwy)
     if (k < 0.001 || dv < 0.02) {
         return 0.0;
     }
-    return causticRay(ViewPositionAndTime.xyz + s0, n) * k;
+    return causticRay(pl + (s0 - wp), n) * k;
 }
 
 vec4 airTembus(vec3 wp, vec2 gradOmbak, float refr)
@@ -436,28 +436,49 @@ float awanRef(vec3 awR, float spd, vec2 fc) {
     return awanLapis(awBase, spd, fc) * smoothstep(0.0, 0.12, awR.y);
 }
 
-//caustic
-vec3 vmatCaustic(vec3 v) {
-    return vec3(-v.y + 2.0 * v.z, 3.0 * v.x - 2.0 * v.y + v.z, v.x + 2.0 * v.y + 2.0 * v.z);
+//caustic (noise tile, periode 16 blok = ukuran chunk, jadi nyambung antar chunk)
+vec2 tileHash(vec2 c) {
+    vec3 h = fract(vec3(c.x, c.y, c.x) * vec3(0.1031, 0.1030, 0.0973));
+    h += dot(h, h.yzx + 33.33);
+    return fract((h.xx + h.yz) * h.zy);
 }
 
-float vorolit(vec2 uv) {
-    float tm = ViewPositionAndTime.w;
-    uv -= tm * 0.02;
-    uv *= 3.0;
-    vec3 q = vec3(uv * (sin(tm * 0.2) + 1.5) * 0.5, tm * 0.3);
-    q = vmatCaustic(q) * 0.5;
-    float l5 = length(vec3_splat(0.5) - fract(q));
-    q = vmatCaustic(q) * 0.4;
-    float l4 = length(vec3_splat(0.5) - fract(q));
-    q = vmatCaustic(q) * 0.3;
-    float l3 = length(vec3_splat(0.5) - fract(q));
-    return pow(min(min(l5, l4), l3), 3.0) * 4.0;
+float tileGaris(vec2 u, float K, float tm, float kec) {
+    vec2 i = floor(u);
+    vec2 f = u - i;
+    float f1 = 8.0;
+    float f2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(float(x), float(y));
+            vec2 c = i + g;
+            c = c - K * floor(c / K);
+            vec2 h = tileHash(c);
+            vec2 pt = 0.5 + 0.42 * sin(tm * kec + 6.2831853 * h + vec2(0.0, 1.7));
+            float d = length(g + pt - f);
+            if (d < f1) {
+                f2 = f1;
+                f1 = d;
+            } else if (d < f2) {
+                f2 = d;
+            }
+        }
+    }
+    float e = 1.0 - smoothstep(0.0, 0.2, f2 - f1);
+    return e * e;
 }
 
 float causticRay(vec3 pp, vec3 nn) {
-    vec2 q = vec2(dot(pp, (vec3(-0.943858, -0.330350, 0.0))), dot(pp, (vec3(0.061279, -0.175082, -0.982645))));
-    float c = smoothstep(0.2, 1.0, vorolit(q * 0.35));
+    float tm = ViewPositionAndTime.w;
+    vec3 an = abs(nn);
+    vec2 q = pp.xz;
+    if (an.y < max(an.x, an.z)) {
+        q = (an.x > an.z) ? vec2(pp.z, pp.y) : vec2(pp.x, pp.y);
+    }
+    q *= 0.0625;
+    float a = tileGaris(q * 10.0 + vec2(tm * 0.01, tm * 0.006), 10.0, tm, 0.9);
+    float b = tileGaris(q * 6.0 - vec2(tm * 0.008, 0.0), 6.0, tm, 0.6);
+    float c = max(a, b * 0.75);
     c *= mix(0.6, 1.0, saturate(dot(nn, -(vec3(0.324617, -0.927478, 0.185496)))));
     return c;
 }
@@ -1607,7 +1628,7 @@ void main() {
             vec3 airDX = dFdx(wp) * 2.0;
             vec3 airDY = dFdy(wp) * 2.0;
             if (N.y > 0.5 && airCsK > 0.01) {
-                airCs = airCaustic(wp, airDX, airDY) * AIR_CAUSTIC * airCsK;
+                airCs = airCaustic(wp, p, airDX, airDY) * AIR_CAUSTIC * airCsK;
             }
             vec3 airBawah = airTb.rgb * (1.0 + airCs) * exp(-airT * AIR_SERAP);
             float airKeruh = 1.0 - exp(-airT * AIR_KERUH);
