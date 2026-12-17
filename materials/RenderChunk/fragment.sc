@@ -48,6 +48,7 @@ uniform vec4 GameTimeOfDay;
 #define AIR_SERAP vec3(0.30, 0.09, 0.04)
 #define AIR_KERUH 0.10
 #define AIR_BUIH 0.5
+#define AIR_CAUSTIC 1.4
 #define SPEC_PBR_RELIEF 0
 #define SPEC_DISTORSI 1.5
 #if SPEC_PBR_RELIEF
@@ -1550,7 +1551,11 @@ void main() {
 #if AIR_TEMBUS
             vec4 airTb = airTembus(wp, vec2(ssrWx, ssrWz), AIR_REFRAKSI);
             float airT = airTb.a;
-            vec3 airBawah = airTb.rgb * exp(-airT * AIR_SERAP);
+            float airCs = 0.0;
+            if (airT > 0.05 && airT < 63.5) {
+                airCs = causticRay(p + wp * (airT / max(lenWp, 0.001)), vec3(0.0, 1.0, 0.0)) * AIR_CAUSTIC * (1.0 - smoothstep(3.0, 16.0, airT)) * siangd * (1.0 - hujand) * (1.0 - goa);
+            }
+            vec3 airBawah = airTb.rgb * (1.0 + airCs) * exp(-airT * AIR_SERAP);
             float airKeruh = 1.0 - exp(-airT * AIR_KERUH);
             vec3 airPantulan = (_finalColor.rgb - airBadan) * saturate(_finalColor.a);
             vec3 airHasil = mix(airBawah, airBadan, airKeruh) + airPantulan;
