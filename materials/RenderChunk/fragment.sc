@@ -50,6 +50,10 @@ uniform vec4 GameTimeOfDay;
 #define AIR_BUIH 0.5
 #define AIR_CAUSTIC 1.4
 #define AIR_CAUSTIC_DINDING 0.75
+#define KACA_REFRAKSI 1
+#define KACA_TEKSTUR 0.12
+#define KACA_SUDUT 0.015
+#define KACA_MAKS 0.02
 #define AIR_CAUSTIC_NEAR 14.0
 #define AIR_CAUSTIC_FAR 36.0
 #define AIR_CAUSTIC_DALAM_A 1.5
@@ -188,6 +192,24 @@ float airCaustic(vec3 wp, vec3 pl, vec3 dwx, vec3 dwy)
         return 0.0;
     }
     return causticRay(pl + (s0 - wp), n) * k;
+}
+
+vec3 kacaSelisih(vec3 wp, vec2 off)
+{
+    highp vec4 c1 = mul(u_viewProj, vec4(wp, 1.0));
+    highp vec4 c2 = mul(u_viewProj, vec4(wp * 2.0, 1.0));
+    highp float w1 = max(c1.w, 0.0001);
+    highp float d1 = airDz(c1);
+    highp float b = (d1 - airDz(c2)) * 2.0 * w1;
+    highp float a = d1 - b / w1;
+    highp vec2 uv0 = clamp(airUv(c1), 0.002, 0.998);
+    highp vec2 uvO = clamp(uv0 + off, 0.002, 0.998);
+    highp float dO = texture2DLod(s_SceneDepthBuffer, uvO, 0.0).r;
+    highp float wO = b / min(dO - a, -0.0000001);
+    if (wO < w1 || dO > 0.9995) {
+        return vec3_splat(0.0);
+    }
+    return texture2DLod(s_ScreenBuffer, uvO, 0.0).rgb - texture2DLod(s_ScreenBuffer, uv0, 0.0).rgb;
 }
 
 vec4 airTembus(vec3 wp, vec2 gradOmbak, float refr)
@@ -1654,6 +1676,20 @@ void main() {
 #elif defined(TRANSPARENT)
     _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(1.1, 1.1, 1.1, 1.0)), Apa * saturate(length(-wp) / 100.0)), (1.0 - hujand));
     _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(0.8, 0.8, 0.8, 1.0)), Apa * saturate(length(-wp) / (20.0))), hujand);
+#if KACA_REFRAKSI && !defined(SEASONS)
+    {
+        float kcLum = dot(_finalColor.rgb, vec3(0.299, 0.587, 0.114));
+        vec2 kcGrad = vec2(dFdx(kcLum), dFdy(kcLum));
+        vec2 kcNv = mul(u_view, vec4(N, 0.0)).xy;
+        if (!banyu && !udw && _finalColor.a < 0.98) {
+            vec2 kcOff = kcGrad * KACA_TEKSTUR + kcNv * ((1.0 - saturate(NdotV)) * KACA_SUDUT);
+            float kcLen = sqrt(dot(kcOff, kcOff));
+            kcOff *= min(1.0, KACA_MAKS / max(kcLen, 0.000001)) / (1.0 + lenWp * 0.05);
+            vec3 kcD = kacaSelisih(wp, kcOff);
+            _finalColor.rgb += kcD * ((1.0 - _finalColor.a) / max(_finalColor.a, 0.25));
+        }
+    }
+#endif
     if (udw) {
         _finalColor.rgb = ssrPantul(_finalColor.rgb, wp, vec3_splat(0.0), 1.0);
         _finalColor.rgb = mix(_finalColor.rgb, udwFogCol, udwFog(lenWp));
