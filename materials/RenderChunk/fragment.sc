@@ -138,6 +138,20 @@ highp vec2 airUv(highp vec4 c)
     return u;
 }
 
+float airTebal(vec3 wp)
+{
+    highp vec4 c1 = mul(u_viewProj, vec4(wp, 1.0));
+    highp vec4 c2 = mul(u_viewProj, vec4(wp * 2.0, 1.0));
+    highp float w1 = max(c1.w, 0.0001);
+    highp float d1 = airDz(c1);
+    highp float b = (d1 - airDz(c2)) * 2.0 * w1;
+    highp float a = d1 - b / w1;
+    highp float dF = texture2DLod(s_SceneDepthBuffer, clamp(airUv(c1), 0.002, 0.998), 0.0).r;
+    highp float wF = b / min(dF - a, -0.0000001);
+    float t = clamp((wF - w1) * sqrt(dot(wp, wp)) / w1, 0.0, 64.0);
+    return (dF > 0.9995) ? 64.0 : t;
+}
+
 vec4 airTembus(vec3 wp, vec2 gradOmbak, float refr)
 {
     highp vec4 c1 = mul(u_viewProj, vec4(wp, 1.0));
@@ -1552,8 +1566,12 @@ void main() {
             vec4 airTb = airTembus(wp, vec2(ssrWx, ssrWz), AIR_REFRAKSI);
             float airT = airTb.a;
             float airCs = 0.0;
-            if (airT > 0.05 && airT < 63.5) {
-                airCs = causticRay(p + wp * (airT / max(lenWp, 0.001)), vec3(0.0, 1.0, 0.0)) * AIR_CAUSTIC * (1.0 - smoothstep(3.0, 16.0, airT)) * siangd * (1.0 - hujand) * (1.0 - goa);
+            float airCsK = siangd * (1.0 - hujand) * (1.0 - goa);
+            if (N.y > 0.5 && airCsK > 0.01) {
+                float airT0 = airTebal(wp);
+                if (airT0 > 0.05 && airT0 < 63.5) {
+                    airCs = causticRay(p + wp * (airT0 / max(lenWp, 0.001)), vec3(0.0, 1.0, 0.0)) * AIR_CAUSTIC * (1.0 - smoothstep(3.0, 16.0, airT0)) * airCsK;
+                }
             }
             vec3 airBawah = airTb.rgb * (1.0 + airCs) * exp(-airT * AIR_SERAP);
             float airKeruh = 1.0 - exp(-airT * AIR_KERUH);
