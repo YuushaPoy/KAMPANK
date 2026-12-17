@@ -56,8 +56,8 @@ uniform vec4 GameTimeOfDay;
 #define KACA_SUDUT 0.015
 #define KACA_MAKS 0.02
 #define PORTAL_NETHER 1
-#define PORTAL_KUAT 0.018
-#define PORTAL_TEMBUS 1.5
+#define PORTAL_KUAT 0.006
+#define PORTAL_TEMBUS 0.6
 #define AIR_CAUSTIC_NEAR 14.0
 #define AIR_CAUSTIC_FAR 36.0
 #define AIR_CAUSTIC_DALAM_A 1.5
@@ -1696,7 +1696,7 @@ void main() {
             if (portalNeth) {
                 float kcT = ViewPositionAndTime.w;
                 vec2 kcSw = vec2(sin(p.y * 5.0 + p.x * 3.0 + p.z * 3.0 + kcT * 1.4), cos(p.y * 4.0 - p.x * 2.0 + p.z * 2.0 - kcT * 1.1));
-                kcOff += kcSw * PORTAL_KUAT;
+                kcOff = kcSw * PORTAL_KUAT;
             }
 #endif
             float kcLen = sqrt(dot(kcOff, kcOff));
