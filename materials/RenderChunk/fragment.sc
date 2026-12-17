@@ -828,12 +828,14 @@ void main() {
     shadow = mix(0.0, 0.65, shadow);
     _finalColor.rgb = mix(_finalColor.rgb, vec3(0.0, 0.0, 0.12), shadow);
 
+    float awKena = 0.0;
 #if (1)
     if (N.y > -0.5) {
         float bAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - shadowRaw);
         if (bAktif > 0.001) {
             float bDy = (40.0) / sqrt(dot(wp.xz, wp.xz) + (40.0) * (40.0));
             float bMask = awanBayang(wp.xz / (40.0), gl_FragCoord.xy) * smoothstep(0.0, 0.12, bDy);
+            awKena = bMask * bAktif;
             float awGelap = (0.38) * bMask * bAktif;
             _finalColor.rgb = mix(_finalColor.rgb, vec3(0.0, 0.0, 0.12), saturate((awGelap - shadow) / max(1.0 - shadow, 0.001)));
         }
@@ -926,7 +928,7 @@ void main() {
         _finalColor.rgb *= 1.0 - (0.5) * reliefGelap * fr.x;
 
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(NmG, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(NmG, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate * pow(1.0 - saturate(shadow / 0.65), 2.0) * (1.0 - awKena);
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
@@ -1148,12 +1150,14 @@ void main() {
     shadow = mix(0.0, SM_KUAT, shadow);
     float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
 
+    float awKena = 0.0;
 #if (1)
     if (N.y > -0.5) {
         float bAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - shadowRaw);
         if (bAktif > 0.001) {
             float bDy = (40.0) / sqrt(dot(wp.xz, wp.xz) + (40.0) * (40.0));
             float bMask = awanBayang(wp.xz / (40.0), gl_FragCoord.xy) * smoothstep(0.0, 0.12, bDy);
+            awKena = bMask * bAktif;
             _finalColor.rgb = mix(_finalColor.rgb, vec3(0.0, 0.0, 0.12), (0.38) * bMask * bAktif);
         }
     }
@@ -1216,7 +1220,7 @@ void main() {
         }
 
 #if (1)
-        _finalColor.rgb += specCol * ggxSunSpec(NmG, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate;
+        _finalColor.rgb += specCol * ggxSunSpec(NmG, V, specS, 0.18, vec3_splat(0.3) * metalAmt) * specGate * pow(1.0 - saturate(shadow / 0.65), 2.0) * (1.0 - awKena);
 #endif
         _finalColor.rgb = mix(sebelumMetal, _finalColor.rgb, metalAktif);
     }
