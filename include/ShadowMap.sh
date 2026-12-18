@@ -29,10 +29,18 @@ vec3 smRot(vec3 v) {
     return vec3(c * v.x - s * v.z, v.y, s * v.x + c * v.z);
 }
 
-//sumbu kanan bidang peta, tegak lurus arah cahaya (kontinu, tanpa cabang)
+//sumbu kanan bidang peta, tegak lurus arah cahaya
 vec3 smKanan(vec3 l) {
-    float m = max(max(abs(l.x), abs(l.y)), 0.2);
-    return vec3(-l.y, l.x, 0.0) / m;
+    vec3 r = vec3(1.0, 0.0, 0.0);
+    if (abs(l.y) >= 0.6 * abs(l.x)) {
+        r = vec3(1.0, -l.x / l.y, 0.0);
+    } else {
+        r = vec3(-l.y / l.x, 1.0, 0.0);
+    }
+    if (r.y * l.x - r.x * l.y < 0.0) {
+        r = -r;
+    }
+    return r;
 }
 
 //skala cascade: 0 dekat, 1 tengah, 2 jauh
