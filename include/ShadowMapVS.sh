@@ -19,7 +19,7 @@ float smAkhir() {
 
 //arah cahaya sebelum diputar
 vec3 smSunDir0() {
-    float a = 6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0);
+    float a = 6.283185 * (floor(fract(GameTimeOfDay.x) * SM_LANGKAH + 0.001) / SM_LANGKAH);
     float c = cos(a);
     vec3 s = vec3(-sin(a), c, 0.0);
     return (c > 0.0) ? s : -s;
@@ -66,7 +66,7 @@ vec4 smCoord(vec3 rel) {
     float f = clamp((l.y - 0.1) / 0.25, 0.0, 1.0);
     f = f * f * (3.0 - 2.0 * f);
 #if !SM_MALAM
-    f *= step(0.0, cos(6.283185 * (floor(fract(GameTimeOfDay.x) * 720.0 + 0.001) / 720.0)));
+    f *= step(0.0, cos(6.283185 * (floor(fract(GameTimeOfDay.x) * SM_LANGKAH + 0.001) / SM_LANGKAH)));
 #endif
     return vec4(s * 0.5 + 0.5, f * (1.0 - smAkhir()));
 }
