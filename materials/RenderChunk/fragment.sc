@@ -48,8 +48,8 @@ uniform vec4 GameTimeOfDay;
 #define AIR_SERAP vec3(0.30, 0.09, 0.04)
 #define AIR_KERUH 0.10
 #define AIR_BUIH 0.0
-#define AIR_CAUSTIC_GELAP 0.5
-#define AIR_CAUSTIC_TERANG 0.3
+#define AIR_CAUSTIC_GELAP 0.0
+#define AIR_CAUSTIC_TERANG 0.7
 #define AIR_CAUSTIC_DINDING 0.75
 #define KACA_REFRAKSI 1
 #define KACA_TEKSTUR 0.12
