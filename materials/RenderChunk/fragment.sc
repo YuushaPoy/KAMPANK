@@ -30,6 +30,20 @@ float udwFog(float d) {
     return (1.0) * (1.0 - exp(-d * (0.09)));
 }
 
+#define UDW_SERAP vec3(0.20, 0.075, 0.045)
+#define UDW_TERANG 1.25
+#define UDW_DALAM 14.0
+
+vec3 udwKabut(vec3 col, vec3 sc, float d) {
+    vec3 t = exp(-d * UDW_SERAP);
+    return col * t + sc * (1.0 - t);
+}
+
+vec3 udwWarna(float skyL) {
+    float dp = saturate((0.9375 - skyL) / 0.45);
+    return exp(-UDW_SERAP * (2.0 + dp * UDW_DALAM)) * UDW_TERANG;
+}
+
 float lightFalloff(float x) {
     x = saturate((x - (0.2)) / (1.0 - (0.2)));
     return pow(x, (1.6));
@@ -488,22 +502,6 @@ float causticRay(vec3 pp, vec3 nn) {
     return c;
 }
 
-float godRayFog(vec3 pp, vec3 ww, vec2 fc) {
-    float tm = ViewPositionAndTime.w;
-    float jit = bayer8(fc) * (0.5);
-    float acc = 0.0;
-    for (int i = 0; i < 6; i++) {
-        float t = (float(i) + jit) / 6.0;
-        vec3 sp = pp - ww * (1.0 - t);
-        vec2 q = vec2(sp.x + sp.y * (0.5) + tm * (0.10), sp.z + tm * (0.10) * 0.4);
-        float n = noiseTile(q, (8.0));
-        if (n > (0.25)) {
-            float kedip = 1.0 - (0.30) + (0.30) * (0.5 + 0.5 * sin(tm * 1.4 + n * 12.0));
-            acc += smoothstep((0.25), (0.9), n) * kedip;
-        }
-    }
-    return acc / 6.0;
-}
 #endif
 #endif
 
@@ -857,6 +855,7 @@ void main() {
         float udwHg = 0.64 / (12.566 * pow(max(1.36 - 1.2 * udwV.y, 0.01), 1.5));
         udwFogCol = (vec3(0.02, 0.42, 0.38)) * (0.05 + udwDay * 0.2) * (2.0);
         udwFogCol *= 1.0 + (6.0) * udwHg * udwDay;
+        udwFogCol *= mix(0.6, 1.0, saturate(0.5 + 0.5 * udwV.y));
     }
 
     float duskK = sqrt(max(min(1.0 - FogColor.b * 1.2, 1.0), 0.0)) * uv1.y;
@@ -1125,7 +1124,7 @@ void main() {
     float endK = (fctl.x < 0.01) ? (0.55) : 1.0;
 
     if (udw && !(nether && akhir)) {
-        _finalColor.rgb *= (vec3(0.3, 1.1, 0.85));
+        _finalColor.rgb *= udwWarna(uv1.y);
         _finalColor.rgb += _finalColor.rgb * (vec3(0.0, 0.7, 1.0) * 1.15) * pow(v_lightmapUV.x * 0.5, 4.7);
         _finalColor.xyz *= ACESFilm(_finalColor.xyz);
 
@@ -1369,7 +1368,7 @@ void main() {
     }
 
     if (udw) {
-        _finalColor.rgb *= (vec3(0.3, 1.1, 0.85));
+        _finalColor.rgb *= udwWarna(uv1.y);
         _finalColor.rgb += _finalColor.rgb * (vec3(0.0, 0.7, 1.0) * 1.15) * pow(v_lightmapUV.x * 0.9, 4.7);
 
         float skyMax = 0.9375;
@@ -1673,14 +1672,16 @@ void main() {
         _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(0.8, 0.8, 0.8, 1.0)), Apa * saturate(lenKs / 20.0)), dudan);
         _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(0.8, 0.8, 0.8, 1.0)), Apa * saturate(lenKs / (20.0))), hujand);
         if (udw) {
-            _finalColor = mix(_finalColor, vec4(udwFogCol, 1.0), udwFog(lenKs));
+            _finalColor.rgb = udwKabut(_finalColor.rgb, udwFogCol, lenKs);
+            _finalColor.a = mix(_finalColor.a, 1.0, udwFog(lenKs));
         }
     }
 #elif defined(ALPHA_TEST)
     _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(1.1, 1.1, 1.1, 1.0)), Apa * saturate(length(-ks) / 100.0)), (1.0 - hujand));
     _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(0.8, 0.8, 0.8, 1.0)), Apa * saturate(length(-ks) / (20.0))), hujand);
     if (udw) {
-        _finalColor = mix(_finalColor, vec4(udwFogCol, 1.0), udwFog(lenKs));
+        _finalColor.rgb = udwKabut(_finalColor.rgb, udwFogCol, lenKs);
+            _finalColor.a = mix(_finalColor.a, 1.0, udwFog(lenKs));
     }
 #elif defined(TRANSPARENT)
     _finalColor = mix(_finalColor, mix(_finalColor, fogS * sqrt(vec4(1.1, 1.1, 1.1, 1.0)), Apa * saturate(length(-wp) / 100.0)), (1.0 - hujand));
@@ -1714,21 +1715,7 @@ void main() {
 #endif
     if (udw) {
         _finalColor.rgb = ssrPantul(_finalColor.rgb, wp, vec3_splat(0.0), 1.0);
-        _finalColor.rgb = mix(_finalColor.rgb, udwFogCol, udwFog(lenWp));
-    }
-#endif
-
-#if defined(OPAQUE) || defined(ALPHA_TEST)
-
-    if (udw && wk > 0.05) {
-        float grJarak = smoothstep(1.0, (8.0), lenWp) * (1.0 - smoothstep((24.0), (48.0), lenWp));
-        float grGate = grJarak * uv1.y * uwIn;
-        if (grGate > 0.001) {
-            float grDens = godRayFog(p, wp, gl_FragCoord.xy);
-            float grBawah = smoothstep(-0.7, -0.2, N.y);
-            float grA = grDens * grGate * wk * grBawah * (0.35);
-            _finalColor.rgb = mix(_finalColor.rgb, vec3(0.5, 1.05, 1.2), saturate(grA));
-        }
+        _finalColor.rgb = udwKabut(_finalColor.rgb, udwFogCol, lenWp);
     }
 #endif
 
