@@ -141,4 +141,30 @@ float smGelap(vec3 lit) {
     return 1.0 - (lit.x + lit.y + lit.z) / 3.0;
 }
 
+//debug: 1 = warna cascade (merah dekat, hijau tengah, biru jauh, kuning di luar peta), 2 = bayangan saja, 3 = faktor sisi menghadap matahari, 4 = r: kekuatan, g: kedalaman, b: jarak dari pusat peta
+vec3 smDebugCol(vec4 sh, vec3 n, vec3 l, float gelap) {
+    highp vec2 p0 = (sh.xy * 2.0 - 1.0) * 1.5;
+    highp float m = max(abs(p0.x), abs(p0.y));
+    float k = clamp(dot(n, l) / 0.15, 0.0, 1.0);
+    vec3 col = vec3(0.2, 0.2, 1.0);
+    if (m * 4.0 < 0.96) {
+        col = vec3(1.0, 0.2, 0.2);
+    } else if (m * 2.0 < 0.96) {
+        col = vec3(0.2, 1.0, 0.2);
+    }
+    vec3 o = vec3_splat(1.0 - gelap);
+#if SM_DEBUG == 1
+    if (sh.w <= 0.0 || sh.z <= 0.0 || sh.z >= 1.0 || m >= 0.98) {
+        o = vec3(1.0, 1.0, 0.0);
+    } else {
+        o = col * (1.0 - gelap * 0.85);
+    }
+#elif SM_DEBUG == 3
+    o = vec3_splat(k);
+#elif SM_DEBUG == 4
+    o = vec3(sh.w, sh.z, m);
+#endif
+    return o;
+}
+
 #endif
