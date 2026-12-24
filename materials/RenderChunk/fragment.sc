@@ -725,7 +725,6 @@ void main() {
 
 #if (!defined(SEASONS) || defined(ALPHA_TEST))
     vec4 _finalColor = diffuse;
-    vec3 smDbgCol = vec3_splat(0.0);
 
 #if defined(SEASONS)
     vec4 color = vec4(0.0, 1.0, 0.0, 1.0);
@@ -947,11 +946,8 @@ void main() {
     float smSky = saturate(uv1.y * 1.2);
     shadow = 0.0;
     if (smSky > 0.0 && v_shadow.w > 0.0 && dot(wp, wp) < SM_JARAK * SM_JARAK) {
-        shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky * (1.0 - saturate((sqrt(dot(wp, wp)) - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
+        shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun))) * smSky * (1.0 - saturate((sqrt(dot(wp, wp)) - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
     }
-#if SM_DEBUG > 0
-    smDbgCol = smDebugCol(v_shadow, smN, normalize(v_sun), shadow);
-#endif
 #endif
     float nolight = (1.0 - uv1.x);
     shadow *= nolight;
@@ -1272,11 +1268,8 @@ void main() {
     shadow = 0.0;
     #if SM_ALPHA
     if (smSky > 0.0 && v_shadow.w > 0.0 && dot(wp, wp) < SM_JARAK * SM_JARAK) {
-        shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun), gl_FragCoord.xy)) * smSky * (1.0 - saturate((sqrt(dot(wp, wp)) - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
+        shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun))) * smSky * (1.0 - saturate((sqrt(dot(wp, wp)) - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
     }
-#if SM_DEBUG > 0
-    smDbgCol = smDebugCol(v_shadow, smN, normalize(v_sun), shadow);
-#endif
     #endif
 #endif
     shadow *= (1.0 - uv1.x);
@@ -1752,9 +1745,6 @@ void main() {
     }
 #endif
 
-#if SM_DEBUG > 0 && (defined(OPAQUE) || defined(ALPHA_TEST))
-    _finalColor.rgb = smDbgCol;
-#endif
     diffuse = _finalColor;
 #endif
 

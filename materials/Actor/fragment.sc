@@ -305,7 +305,7 @@ void main() {
 
 #if SM_AKTIF && (defined(OPAQUE) || defined(ALPHA_TEST))
     if (v_shadow.w > 0.0) {
-        vec3 smLt = smLit(v_shadow, normalize(v_normal), normalize(v_sun), gl_FragCoord.xy);
+        vec3 smLt = smLit(v_shadow, normalize(v_normal), normalize(v_sun));
         albedo.rgb = mix(albedo.rgb, SM_GELAP, SM_KUAT * smGelap(smLt));
     }
 #endif
