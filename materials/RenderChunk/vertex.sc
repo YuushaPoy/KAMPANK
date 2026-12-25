@@ -3,11 +3,11 @@ $input a_color0, a_position, a_texcoord0, a_texcoord1
     $input i_data1, i_data2, i_data3
 #endif
 
-$output v_clipPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, v_worldPosition, p, v_shadow, v_sun
+$output v_clipPosition, v_color0, v_ditheringAndMaskTinting, v_fog, v_lightmapUV, v_texcoord0, v_worldPos, v_worldPosition, p, v_sun
 
 #include <bgfx_shader.sh>
 #include <MinecraftRenderer.Materials/TAAUtil.dragonh>
-#include <ShadowMapVS.sh>
+#include <SunDir.sh>
 
 uniform vec4 RenderChunkFogAlpha;
 uniform vec4 FogAndDistanceControl;
@@ -117,20 +117,9 @@ void main() {
     float ditherY = float((uv1_16.y & 256u) != 0u ? 1.0 : 0.0);
     vec2 ditheringAndMaskTinting = vec2(ditherX, ditherY);
 
-bool smCast = false;
-#if SM_AKTIF
-#if defined(TRANSPARENT)
-    smCast = ShadowTransparentPass.x > 0.5;
-#elif defined(OPAQUE) || defined(ALPHA_TEST)
-    smCast = ShadowPass.x > 0.5;
-#endif
-#endif
-
     vec3 gerakOff = vec3_splat(0.0);
 #if !defined(INSTANCING) && !defined(RENDER_AS_BILLBOARDS)
-    if (!smCast) {
-        gerakOff = gerak(a_position, a_color0, lightmapUV.y, uv0);
-    }
+    gerakOff = gerak(a_position, a_color0, lightmapUV.y, uv0);
 #endif
     vec4 position = jitterVertexPosition(worldPos + gerakOff);
 
@@ -161,29 +150,6 @@ bool smCast = false;
     v_texcoord0 = uv0;
     v_worldPos = worldPos;
     p = a_position;
-#if SM_AKTIF
-    v_shadow = smCoord(worldPos);
-    v_sun = smSunDir();
-#else
-    v_shadow = vec4(0.0, 0.0, 1.0, 0.0);
-    v_sun = vec3(0.0, 0.0, 0.0);
-#endif
+    v_sun = sunArah();
     gl_Position = position;
-#if SM_AKTIF
-#if defined(TRANSPARENT)
-    if (smCast) {
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#if SM_CAST_TRANS
-        gl_Position = smClip(worldPos, ShadowTransparentPass.y);
-#endif
-    }
-#elif defined(OPAQUE) || defined(ALPHA_TEST)
-    if (smCast) {
-        gl_Position = smClip(worldPos, ShadowPass.y);
-#if defined(ALPHA_TEST) && !SM_CAST_ALPHA
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#endif
-    }
-#endif
-#endif
 }
