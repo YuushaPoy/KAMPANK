@@ -1267,6 +1267,9 @@ void main() {
     float smSky = saturate(uv1.y * 1.2);
     shadow = 0.0;
     #if SM_ALPHA
+    //rumput dan tanaman silang (diagonal) dihitung seperti tanah di bawahnya
+    float smTanam = step(0.3, abs(smN.x)) * step(0.3, abs(smN.z));
+    smN = mix(smN, vec3(0.0, 1.0, 0.0), smTanam);
     if (smSky > 0.0 && v_shadow.w > 0.0 && dot(wp, wp) < SM_JARAK * SM_JARAK) {
         shadow = smGelap(smLit(v_shadow, smN, normalize(v_sun))) * smSky * (1.0 - saturate((sqrt(dot(wp, wp)) - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
     }

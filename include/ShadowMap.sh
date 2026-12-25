@@ -6,7 +6,7 @@
 #define SM_PUTAR 0.7853982
 #define SM_GELAP vec3(0.0, 0.0, 0.12)
 #define SM_KUAT 0.65
-#define SM_ALPHA 0
+#define SM_ALPHA 1
 #define SM_JARAK 64.0
 #define SM_CAST_ALPHA 1
 #define SM_CAST_TRANS 0
