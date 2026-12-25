@@ -987,7 +987,8 @@ void main() {
     if (v_ditheringAndMaskTinting.y > 0.5) {
         metalic = false;
     }
-    float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - (1.0) * shadow / 0.65) * mix(1.0, 1.0 - shadowRaw, float((1)));
+    float refVis = smRefVis(v_shadow, normalize(v_sun), sqrt(dot(wp, wp)), uv1.y);
+    float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * refVis;
     if (metalic && metalAktif > 0.001) {
         vec3 sebelumMetal = _finalColor.rgb;
 
@@ -1299,7 +1300,8 @@ void main() {
     if (v_ditheringAndMaskTinting.y > 0.5) {
         metalic = false;
     }
-    float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * (1.0 - (1.0) * shadow / 0.65) * mix(1.0, 1.0 - shadowRaw, float((1)));
+    float refVis = smRefVis(v_shadow, normalize(v_sun), sqrt(dot(wp, wp)), uv1.y);
+    float metalAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * refVis;
     if (metalic && metalAktif > 0.001) {
         vec3 sebelumMetal = _finalColor.rgb;
 
@@ -1423,7 +1425,7 @@ void main() {
         }
     #endif
 
-        float refTutup = mix(1.0 - shadow / 0.65, 1.0 - shadowRaw, float((1)));
+        float refTutup = smRefVis(v_shadow, normalize(v_sun), sqrt(dot(wp, wp)), uv1.y);
         float refAktif = smoothstep(0.05, 0.3, wk) * (1.0 - hujand) * (1.0 - isudw) * (1.0 - isnether) * (1.0 - isakhir) * refTutup;
         vec3 sebelumRef = _finalColor.rgb;
         if (refAktif > 0.0) {
@@ -1506,12 +1508,12 @@ void main() {
         shadowAir *= (1.0 - uv1.x);
         shadowAir *= (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand) * (1.0 - hujand);
         shadowAir = mix(0.0, 0.65, shadowAir);
-        float skyOpenAir = mix(1.0, 1.0 - smoothstep(1.0, 0.95, uv1.y), float((1)));
-        float airFrK = mix(1.0, 1.0 - smoothstep(1.0, 0.95, uv1.y), float((1)));
+        float skyOpenAir = smRefVis(v_shadow, normalize(v_sun), sqrt(dot(wp, wp)), uv1.y);
+        float airFrK = skyOpenAir;
 
         float rpX = 0.0;
         float rpZ = 0.0;
-        float rpSpec = specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
+        float rpSpec = specGate * (1.0 - hujand) * airFrK;
         if (N.y > 0.5 && !udw && rpSpec > 0.0) {
             rpX = ombakAir(p.xz + vec2(0.06, 0.0), tm) * 0.85 - wave;
             rpZ = ombakAir(p.xz + vec2(0.0, 0.06), tm) * 0.85 - wave;
@@ -1526,7 +1528,7 @@ void main() {
             if (awSiang > 0.0 && awDy > 0.0 && hujand < 1.0) {
                 awShd = awanLapis(awBase, (0.04), gl_FragCoord.xy);
             }
-            float awMask = awShd * smoothstep(0.0, 0.12, awDy) * (0.3) * (1.0 - shadowAir / 0.65) * skyOpenAir * (1.0 - hujand) * awSiang;
+            float awMask = awShd * smoothstep(0.0, 0.12, awDy) * (0.3) * skyOpenAir * (1.0 - hujand) * awSiang;
             vec3 awHasil = mix(_finalColor.rgb, vec3_splat(1.0), awMask);
             _finalColor.rgb = mix(_finalColor.rgb, awHasil, fresnel(vec3_splat(0.4), NdotV));
         }
@@ -1543,7 +1545,7 @@ void main() {
             vec3 Nw = normalize(vec3(-wRx, 0.06 / max((0.15), 0.001), -wRz));
             vec3 spC = ggxSunSpec(Nw, V, specS, WATER_SPEC_KASAR, f0);
             float spF = max(fresnel(vec3_splat(0.2), NdotV).x, (0.75));
-            float spK = spF * specGate * (1.0 - hujand) * (1.0 - shadowAir / 0.65) * airFrK;
+            float spK = spF * specGate * (1.0 - hujand) * airFrK;
 
             vec3 sVec = specCol * spC * spK;
             float sMax = max(sVec.r, max(sVec.g, sVec.b));

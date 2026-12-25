@@ -135,3 +135,17 @@ float smGelap(vec3 lit) {
 }
 
 #endif
+
+
+float smRefVis(vec4 sh, vec3 l, float d, float uvy)
+{
+    float langit = 1.0 - smoothstep(1.0, 0.95, uvy);
+#if SM_AKTIF
+    float w = sh.w * (1.0 - saturate((d - SM_JARAK * 0.6) / (SM_JARAK * 0.4)));
+    if (w > 0.0) {
+        float vis = 1.0 - smGelap(smLit(sh, vec3(0.0, 1.0, 0.0), l));
+        return mix(langit, vis * smoothstep(0.2, 0.5, uvy), w);
+    }
+#endif
+    return langit;
+}
