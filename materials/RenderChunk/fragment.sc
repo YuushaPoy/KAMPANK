@@ -1231,17 +1231,16 @@ void main() {
     }
 
 
-#if !SM_AKTIF
     //dirlight
+    vec3 dlSun = vec3(v_sun.x, 0.0, v_sun.z);
+    dlSun /= max(length(dlSun), 0.0001);
+    float dirS = saturate(-dot(N, dlSun));
     if (!(kolor.g > kolor.r)) {
-        float dir = max(N.x, -N.z);
-        _finalColor.xyz *= mix(vec3_splat(0.95), vec3_splat(0.558), dir * (1.0 - v_lightmapUV.x) * (1.0 - dirAlpha) * (1.0 - duskW));
-    }
-#else
-    if (!(kolor.g > kolor.r)) {
+        _finalColor.xyz *= mix(vec3_splat(0.95), vec3_splat(0.558), dirS * (1.0 - v_lightmapUV.x) * (1.0 - dirAlpha) * (1.0 - duskW));
+#if SM_AKTIF
         _finalColor.xyz *= SM_EXPOS_ALPHA;
-    }
 #endif
+    }
 
     float dusG = (1.0 - pow(v_lightmapUV.x * 0.9, 4.7)) * (1.0 - goa) * (1.0 - hujand);
     _finalColor.xyz *= mix(vec3_splat(1.0), (vec3(1.3, 1.1, 0.8)), sunFace * dusG);
@@ -1251,11 +1250,10 @@ void main() {
     _finalColor.xyz += _finalColor.xyz * (vec3(1.0, 0.62, 0.28)) * winAmt;
     _finalColor.xyz = mix(_finalColor.xyz, vec3(1.0, 0.0, 0.0), sunFace * sunDbg);
     _finalColor.xyz = mix(_finalColor.xyz, vec3(0.0, 0.0, 1.0), sunDark * sunDbg);
-#if !SM_AKTIF
+    //dirlight
     if (kolor.g > kolor.r) {
-        _finalColor.rgb = mix(_finalColor.rgb, _finalColor.rgb * 0.55, dirAlpha * (1.0 - v_lightmapUV.x));
+        _finalColor.rgb = mix(_finalColor.rgb, _finalColor.rgb * 0.55, dirS * (1.0 - v_lightmapUV.x));
     }
-#endif
 
     float shadowRaw = smoothstep(1.0, 0.95, uv1.y);
     float shadow = shadowRaw;
